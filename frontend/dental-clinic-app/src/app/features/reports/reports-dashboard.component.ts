@@ -2,6 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, inject, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink, RouterOutlet, RouterLinkActive } from '@angular/router';
+import { AuthService } from '../../core/auth.service';
 import { ReportKpiCardComponent } from './components/report-kpi-card.component';
 import { ReportPeriodSelectorComponent } from './components/report-period-selector.component';
 import { BarChartItem, SvgBarChartComponent } from './components/svg-bar-chart.component';
@@ -32,6 +33,9 @@ import {
       </div>
 
       <nav class="sub-nav">
+        @if (auth.hasPermission('Reports.Financial')) {
+          <a routerLink="/reports/monthly">التقارير المالية الشهرية / Monthly financial reports</a>
+        }
         <a
           routerLink="/reports"
           routerLinkActive="active"
@@ -49,7 +53,6 @@ import {
         <a routerLink="/reports/prescriptions" routerLinkActive="active"
           >Prescriptions / الروشتات</a
         >
-        <a routerLink="/reports/crm" routerLinkActive="active">CRM / خدمة العملاء</a>
       </nav>
 
       <app-report-period-selector
@@ -211,6 +214,7 @@ import {
   ],
 })
 export class ReportsDashboardComponent implements OnInit {
+  protected readonly auth = inject(AuthService);
   private api = inject(ReportsApiService);
 
   filter: ReportFilter = { period: ReportPeriod.ThisMonth };

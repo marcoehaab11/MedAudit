@@ -42,7 +42,6 @@ import { ProfitReport, ReportFilter, ReportPeriod, ReportsApiService } from './r
         <a routerLink="/reports/prescriptions" routerLinkActive="active"
           >Prescriptions / الروشتات</a
         >
-        <a routerLink="/reports/crm" routerLinkActive="active">CRM / خدمة العملاء</a>
       </nav>
 
       <app-report-period-selector

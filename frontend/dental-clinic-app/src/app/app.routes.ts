@@ -239,30 +239,6 @@ export const routes: Routes = [
       ),
   },
   {
-    path: 'crm',
-    canActivate: [authGuard, permissionGuard],
-    loadComponent: () =>
-      import('./features/crm/crm-dashboard.component').then((x) => x.CrmDashboardComponent),
-  },
-  {
-    path: 'crm/follow-ups',
-    canActivate: [authGuard, permissionGuard],
-    loadComponent: () =>
-      import('./features/crm/follow-ups-page.component').then((x) => x.FollowUpsPageComponent),
-  },
-  {
-    path: 'crm/follow-ups/create',
-    canActivate: [authGuard, permissionGuard],
-    loadComponent: () =>
-      import('./features/crm/follow-up-form.component').then((x) => x.FollowUpFormComponent),
-  },
-  {
-    path: 'crm/follow-ups/:id',
-    canActivate: [authGuard, permissionGuard],
-    loadComponent: () =>
-      import('./features/crm/follow-up-details.component').then((x) => x.FollowUpDetailsComponent),
-  },
-  {
     path: 'finance/my-dues',
     canActivate: [authGuard, permissionGuard],
     loadComponent: () => import('./features/finance/my-dues.component').then(x => x.MyDuesComponent),
@@ -330,6 +306,12 @@ export const routes: Routes = [
       ),
   },
   {
+    path: 'reports/monthly',
+    canActivate: [authGuard, permissionGuard],
+    loadComponent: () =>
+      import('./features/reports/monthly-reports.component').then((x) => x.MonthlyReportsComponent),
+  },
+  {
     path: 'reports/financial',
     canActivate: [authGuard, permissionGuard],
     loadComponent: () =>
@@ -390,12 +372,6 @@ export const routes: Routes = [
       import('./features/reports/prescription-report.component').then(
         (x) => x.PrescriptionReportComponent,
       ),
-  },
-  {
-    path: 'reports/crm',
-    canActivate: [authGuard, permissionGuard],
-    loadComponent: () =>
-      import('./features/reports/crm-report.component').then((x) => x.CrmReportComponent),
   },
   {
     path: 'notifications',

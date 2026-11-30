@@ -10,6 +10,8 @@ internal static class ReportEndpoints
     {
         var api = endpoints.MapGroup("/api/reports").RequireAuthorization(AuthConstants.TenantMemberPolicy);
 
+        api.MapMonthlyFinancialReports();
+
         api.MapGet("/dashboard", (
             ReportPeriod? period, DateOnly? from, DateOnly? to, Guid? doctorId, Guid? categoryId, string? treatmentType, string? status,
             IReportServices s, CancellationToken t) =>

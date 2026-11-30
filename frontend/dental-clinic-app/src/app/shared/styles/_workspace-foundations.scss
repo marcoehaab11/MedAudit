@@ -24,10 +24,10 @@
   :is(.panel, .table-panel, .card, .reports-page, .chart-container) {
     min-inline-size: 0;
   }
-  :is(.main-info-grid, .crm-inputs-grid, .date-time-group, .branch-grid) > * {
+  :is(.main-info-grid, .date-time-group, .branch-grid) > * {
     min-inline-size: 0;
   }
-  :is(.prescription-form-page, .crm-form-page, .branches-page) :is(input, select, textarea) {
+  :is(.prescription-form-page, .branches-page) :is(input, select, textarea) {
     inline-size: 100%;
     min-inline-size: 0;
     max-inline-size: 100%;
@@ -155,7 +155,7 @@
     :is(.metric-grid, .stats-grid, .kpi-grid, .summary-cards) {
       grid-template-columns: minmax(0, 1fr);
     }
-    :is(.main-info-grid, .crm-inputs-grid, .date-time-group) {
+    :is(.main-info-grid, .date-time-group) {
       grid-template-columns: minmax(0, 1fr);
     }
     .catalog-toolbar .toolbar-filters {

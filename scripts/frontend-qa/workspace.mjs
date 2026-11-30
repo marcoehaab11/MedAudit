@@ -8,7 +8,7 @@ const root=path.resolve('frontend/dental-clinic-app/dist/dental-clinic-app/brows
 const out=path.resolve('tmp/frontend-all-pages-qa');
 fs.mkdirSync(out,{recursive:true});
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
-const permissions=['Patients.View','Patients.Create','Doctors.View','Appointments.View','Appointments.Create','TreatmentPlans.View','Treatments.View','Prescriptions.View','TreatmentCatalog.View','Finance.View','Finance.Revenue.View','Finance.Payments.View','Finance.Expenses.View','Finance.Categories.View','CRM.View','Lab.View','Insurance.View','Inventory.View','Settings.PublicBooking','Notifications.View','Reports.View','Users.View','Settings.View','Backup.Create'];
+const permissions=['Patients.View','Patients.Create','Doctors.View','Appointments.View','Appointments.Create','TreatmentPlans.View','Treatments.View','Prescriptions.View','TreatmentCatalog.View','Finance.View','Finance.Revenue.View','Finance.Payments.View','Finance.Expenses.View','Finance.Categories.View','Lab.View','Insurance.View','Inventory.View','Settings.PublicBooking','Notifications.View','Reports.View','Users.View','Settings.View','Backup.Create'];
 permissions.push('Patients.Edit','Patients.ViewMedicalHistory','Doctors.Create','Doctors.Edit','Doctors.Archive','TreatmentPlans.Create','TreatmentPlans.Edit','TreatmentPlans.Propose','TreatmentPlans.Accept','TreatmentPlans.Reject','TreatmentPlans.Cancel');let allowed=permissions;
 const sourceFiles=fs.readdirSync('frontend/dental-clinic-app/src/app',{recursive:true}).filter(x=>x.endsWith('.ts'));
 allowed=[...new Set(sourceFiles.flatMap(f=>[...fs.readFileSync(path.join('frontend/dental-clinic-app/src/app',f),'utf8').matchAll(/['"]([A-Z][A-Za-z]+(?:\.[A-Za-z]+)+)['"]/g)].map(m=>m[1])))];
@@ -80,8 +80,8 @@ const server=http.createServer((req,res)=>{
    else if(url.pathname==='/api/notifications/unread-count')result={count:0};
    else if(url.pathname==='/api/finance/my-dues')result={...stats,entries:[],items:[],doctorName:'Dr. Sara Ahmed'};
    else if(/\/dashboard$|\/summary$|^\/api\/reports\//.test(url.pathname))result=stats;
-   else if(['/api/prescriptions','/api/medications','/api/crm/follow-ups','/api/users','/api/online-booking/requests','/api/online-booking/inquiries'].includes(url.pathname))result=emptyPage;
-   else if(/^\/api\/(notifications|inventory|lab|insurance)\//.test(url.pathname)||['/api/crm/users','/api/finance/categories','/api/backups/modules','/api/settings/hours','/api/settings/holidays','/api/roles/permission-catalog','/api/online-booking/staff'].includes(url.pathname))result=[];
+   else if(['/api/prescriptions','/api/medications','/api/users','/api/online-booking/requests','/api/online-booking/inquiries'].includes(url.pathname))result=emptyPage;
+   else if(/^\/api\/(notifications|inventory|lab|insurance)\//.test(url.pathname)||['/api/finance/categories','/api/backups/modules','/api/settings/hours','/api/settings/holidays','/api/roles/permission-catalog','/api/online-booking/staff'].includes(url.pathname))result=[];
    else {unexpected.push(url.pathname);return fail(404);}
    res.writeHead(200);res.end(JSON.stringify(result));return;
  }
@@ -122,7 +122,7 @@ try {
  const responsive=async(name)=>{await viewport(1440);await setLanguage('en');await evaluate('window.scrollTo(0,0)');await noOverflow();await shot(name+'-desktop-en');await setLanguage('ar');await noOverflow();await shot(name+'-desktop-ar');for(const width of [1024,768,390,320]){await viewport(width,844);await noOverflow();if(width===390)await shot(name+'-mobile-ar');}};
 
 
- const routes=['/treatments','/treatment-catalog','/medications-catalog','/prescriptions','/prescriptions/create','/crm','/crm/follow-ups','/crm/follow-ups/create','/finance','/finance/my-dues','/finance/revenue','/finance/payments','/finance/payments/create','/finance/expenses','/finance/expenses/create','/finance/categories','/lab','/insurance','/reports','/reports/financial','/reports/revenue','/reports/expenses','/reports/profit','/reports/patients','/reports/appointments','/reports/doctors','/reports/treatments','/reports/prescriptions','/reports/crm','/notifications','/inventory','/online-booking','/guide','/settings','/backup','/users','/branches','/access-denied'];
+ const routes=['/treatments','/treatment-catalog','/medications-catalog','/prescriptions','/prescriptions/create','/finance','/finance/my-dues','/finance/revenue','/finance/payments','/finance/payments/create','/finance/expenses','/finance/expenses/create','/finance/categories','/lab','/insurance','/reports','/reports/financial','/reports/revenue','/reports/expenses','/reports/profit','/reports/patients','/reports/appointments','/reports/doctors','/reports/treatments','/reports/prescriptions','/notifications','/inventory','/online-booking','/guide','/settings','/backup','/users','/branches','/access-denied'];
  const failures=[],checked=[];
  for(const route of (process.env.QA_ROUTES?routes.filter(r=>process.env.QA_ROUTES.split(',').includes(r)):routes)){
   const before=exceptions.length;

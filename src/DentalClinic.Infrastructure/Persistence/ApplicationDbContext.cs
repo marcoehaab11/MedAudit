@@ -107,6 +107,7 @@ public sealed class ApplicationDbContext(
     public DbSet<StockMovement> StockMovements => Set<StockMovement>();
     public DbSet<CommunicationActivity> CommunicationActivities => Set<CommunicationActivity>();
     public DbSet<FinancialCategory> FinancialCategories => Set<FinancialCategory>();
+    public DbSet<MonthlyFinancialReport> MonthlyFinancialReports => Set<MonthlyFinancialReport>();
     public DbSet<Revenue> Revenues => Set<Revenue>();
     public DbSet<Payment> Payments => Set<Payment>();
     public DbSet<Expense> Expenses => Set<Expense>();
@@ -757,6 +758,16 @@ public sealed class ApplicationDbContext(
             entity.HasOne<Patient>().WithMany().HasForeignKey(x => new { x.TenantId, x.PatientId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<ClinicUser>().WithMany().HasForeignKey(x => new { x.TenantId, x.UserId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
             entity.HasQueryFilter(x => currentTenant.IsAvailable && x.TenantId == currentTenant.TenantId);
+        });
+
+        builder.Entity<MonthlyFinancialReport>(e =>
+        {
+            e.ToTable("monthly_financial_reports");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.BranchName).HasMaxLength(200);
+            e.Property(x => x.Currency).HasMaxLength(3);
+            e.Property(x => x.TotalsJson).HasColumnType("jsonb");
+            e.HasIndex(x => new { x.ClinicId, x.Month, x.BranchId }).IsUnique().AreNullsDistinct(false);
         });
 
         builder.Entity<FinancialCategory>(entity =>

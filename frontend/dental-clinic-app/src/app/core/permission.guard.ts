@@ -14,10 +14,9 @@ const routePermissions: Record<string, string> = {
   'treatment-plans': 'Treatments.View', 'treatment-plan-management': 'TreatmentPlans.View', 'treatment-plans/:id': 'TreatmentPlans.View', 'treatment-plans/create': 'TreatmentPlans.Create', 'treatment-plans/:id/edit': 'TreatmentPlans.Edit',
   'treatments': 'Treatments.View', 'treatments/:id': 'Treatments.View', 'treatment-catalog': 'TreatmentCatalog.View',
   'medications-catalog': 'Prescriptions.View', 'prescriptions': 'Prescriptions.View', 'prescriptions/:id': 'Prescriptions.View', 'prescriptions/create': 'Prescriptions.Create', 'prescriptions/:id/edit': 'Prescriptions.Edit',
-  'crm': 'CRM.View', 'crm/follow-ups': 'CRM.View', 'crm/follow-ups/:id': 'CRM.View', 'crm/follow-ups/create': 'CRM.CreateFollowUp',
   'finance/my-dues': 'Finance.View', 'finance': 'Finance.View', 'finance/revenue': 'Finance.Revenue.View', 'finance/payments': 'Finance.Payments.View', 'finance/payments/create': 'Finance.Payments.Create', 'finance/expenses': 'Finance.Expenses.View', 'finance/expenses/create': 'Finance.Expenses.Create', 'finance/categories': 'Finance.Categories.View',
   'lab': 'Lab.View', 'insurance': 'Insurance.View',
-  'reports': 'Reports.View', 'reports/financial': 'Reports.Financial', 'reports/revenue': 'Reports.Financial', 'reports/expenses': 'Reports.Financial', 'reports/profit': 'Reports.Financial', 'reports/patients': 'Reports.Patients', 'reports/appointments': 'Reports.Appointments', 'reports/doctors': 'Reports.Doctors', 'reports/treatments': 'Reports.Treatments', 'reports/prescriptions': 'Reports.Prescriptions', 'reports/crm': 'Reports.CRM',
+  'reports': 'Reports.View', 'reports/monthly': 'Reports.Financial', 'reports/financial': 'Reports.Financial', 'reports/revenue': 'Reports.Financial', 'reports/expenses': 'Reports.Financial', 'reports/profit': 'Reports.Financial', 'reports/patients': 'Reports.Patients', 'reports/appointments': 'Reports.Appointments', 'reports/doctors': 'Reports.Doctors', 'reports/treatments': 'Reports.Treatments', 'reports/prescriptions': 'Reports.Prescriptions',
   'notifications': 'Notifications.View', 'inventory': 'Inventory.View', 'online-booking': 'Settings.PublicBooking', 'settings': 'Settings.View',
   'backup': 'Backup.Create',
 };

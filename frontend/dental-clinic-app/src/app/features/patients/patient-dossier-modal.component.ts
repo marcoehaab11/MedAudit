@@ -13,8 +13,6 @@ import { PrescriptionApiService, PrescriptionList } from '../prescriptions/presc
 import { prescriptionStatus } from '../prescriptions/prescription-labels';
 import { Treatment, TreatmentApiService, TreatmentPlanList } from '../treatments/treatment-api.service';
 import { planStatus, treatmentStatus } from '../treatments/treatment-labels';
-import { CrmApiService, PatientCrm } from '../crm/crm-api.service';
-import { activityType } from '../crm/crm-labels';
 import { PatientApiService, PatientDetails } from './patient-api.service';
 
 @Component({
@@ -415,43 +413,10 @@ import { PatientApiService, PatientDetails } from './patient-api.service';
             }
           </section>
 
-          <!-- SECTION 6: CRM & Patient Communication -->
-          <section class="doc-section" *ngIf="crmData()?.recentActivities?.length || crmData()?.recentFollowUps?.length">
-            <div class="section-title-bar">
-              <span class="sec-num">6</span>
-              <h2>{{ t('CRM Communications & Follow-ups', 'سجل التواصل والمتابعات') }}</h2>
-            </div>
-
-            <div class="crm-dossier-summary">
-              @if (crmData()?.recentActivities?.length) {
-                <div class="table-responsive"><table class="dossier-table">
-                  <thead>
-                    <tr>
-                      <th>{{ t('Date', 'التاريخ') }}</th>
-                      <th>{{ t('Type', 'النوع') }}</th>
-                      <th>{{ t('Subject', 'الموضوع') }}</th>
-                      <th>{{ t('Details / Notes', 'التفاصيل والملاحظات') }}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    @for (act of crmData()!.recentActivities.slice(0, 5); track act.id) {
-                      <tr>
-                        <td>{{ act.occurredAt | date: 'dd/MM/yyyy' }}</td>
-                        <td>{{ formatActivityType(act.type) }}</td>
-                        <td><strong>{{ act.subject || '—' }}</strong></td>
-                        <td>{{ act.notes || '—' }}</td>
-                      </tr>
-                    }
-                  </tbody>
-                </table></div>
-              }
-            </div>
-          </section>
-
-          <!-- SECTION 7: Financial Summary & Account Balance -->
+          <!-- SECTION 6: Financial Summary & Account Balance -->
           <section class="doc-section">
             <div class="section-title-bar">
-              <span class="sec-num">7</span>
+              <span class="sec-num">6</span>
               <h2>{{ t('Financial Account & Billing Summary', 'الملخص المالي وموقف الحساب') }}</h2>
             </div>
 
@@ -511,7 +476,6 @@ export class PatientDossierModalComponent implements OnInit, OnChanges {
   private readonly dentalApi = inject(DentalApiService);
   private readonly treatmentApi = inject(TreatmentApiService);
   private readonly rxApi = inject(PrescriptionApiService);
-  private readonly crmApi = inject(CrmApiService);
   private readonly financeApi = inject(FinanceApiService);
   readonly auth = inject(AuthService);
   readonly i18n = inject(LocalizationService);
@@ -521,7 +485,6 @@ export class PatientDossierModalComponent implements OnInit, OnChanges {
   readonly treatmentPlans = signal<TreatmentPlanList[]>([]);
   readonly treatments = signal<Treatment[]>([]);
   readonly prescriptions = signal<PrescriptionList[]>([]);
-  readonly crmData = signal<PatientCrm | null>(null);
   readonly finance = signal<PatientBalance | null>(null);
 
   readonly loading = signal(true);
@@ -548,7 +511,6 @@ export class PatientDossierModalComponent implements OnInit, OnChanges {
       plans: this.treatmentApi.plans({ patientId: this.patientId, pageSize: '50' }).pipe(catchError(() => of({ items: [] as TreatmentPlanList[], page: 1, pageSize: 50, totalCount: 0, totalPages: 1 }))),
       treatments: this.treatmentApi.treatments({ patientId: this.patientId, pageSize: '50' }).pipe(catchError(() => of({ items: [] as Treatment[], page: 1, pageSize: 50, totalCount: 0, totalPages: 1 }))),
       prescriptions: this.rxApi.prescriptions({ patientId: this.patientId, pageSize: '50' }).pipe(catchError(() => of({ items: [] as PrescriptionList[], page: 1, pageSize: 50, totalCount: 0, totalPages: 1 }))),
-      crm: this.crmApi.patient(this.patientId).pipe(catchError(() => of(null))),
       finance: this.auth.hasPermission('Finance.View')
         ? this.financeApi.patientBalance(this.patientId).pipe(catchError(() => of(null)))
         : of(null),
@@ -559,7 +521,6 @@ export class PatientDossierModalComponent implements OnInit, OnChanges {
         this.treatmentPlans.set(res.plans.items ?? []);
         this.treatments.set(res.treatments.items ?? []);
         this.prescriptions.set(res.prescriptions.items ?? []);
-        this.crmData.set(res.crm);
         this.finance.set(res.finance);
         this.loading.set(false);
       },
@@ -640,10 +601,6 @@ export class PatientDossierModalComponent implements OnInit, OnChanges {
 
   formatRxStatus(s: number): string {
     return prescriptionStatus(s, this.i18n.language() === 'ar');
-  }
-
-  formatActivityType(t: number): string {
-    return activityType(t, this.i18n.language() === 'ar');
   }
 
   genderText(g?: number): string {

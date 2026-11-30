@@ -11,7 +11,6 @@ import { DateInputComponent } from '../../shared/date-input/date-input.component
 import { PatientDentalSummaryComponent } from '../dental/patient-dental-summary.component';
 import { PatientTreatmentPlansComponent } from './patient-treatment-plans.component';
 import { PatientPrescriptionSummaryComponent } from '../prescriptions/patient-prescription-summary.component';
-import { PatientCrmSummaryComponent } from '../crm/patient-crm-summary.component';
 import { PatientFinanceSummaryComponent } from '../finance/patient-finance-summary.component';
 import { PatientDossierModalComponent } from './patient-dossier-modal.component';
 import { PatientVisitHistorySheetComponent } from './patient-visit-history-sheet.component';
@@ -32,7 +31,6 @@ type Tab = 'overview' | 'treatments' | 'timeline' | 'notes';
     PatientDentalSummaryComponent,
     PatientTreatmentPlansComponent,
     PatientPrescriptionSummaryComponent,
-    PatientCrmSummaryComponent,
     PatientFinanceSummaryComponent,
     PatientDossierModalComponent,
     PatientVisitHistorySheetComponent,
@@ -331,9 +329,6 @@ type Tab = 'overview' | 'treatments' | 'timeline' | 'notes';
             </div>
             @if (auth.hasPermission('Prescriptions.View')) {
               <app-patient-prescription-summary [patientId]="id" />
-            }
-            @if (auth.hasPermission('CRM.View')) {
-              <app-patient-crm-summary [patientId]="id" />
             }
             @if (auth.hasPermission('Finance.View')) {
               <app-patient-finance-summary [patientId]="id" />

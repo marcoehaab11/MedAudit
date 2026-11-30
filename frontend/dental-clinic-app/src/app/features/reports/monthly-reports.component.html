@@ -1,0 +1,87 @@
+<section class="archive" aria-labelledby="monthly-reports-title">
+  <a routerLink="/reports" class="back">{{ t('التقارير', 'Reports') }}</a>
+  <h1 id="monthly-reports-title">{{ t('التقارير المالية الشهرية', 'Monthly financial reports') }}</h1>
+
+  <form class="filters" (ngSubmit)="filter()">
+    <label>
+      {{ t('السنة', 'Year') }}
+      <input name="year" type="number" min="1" max="9999" [(ngModel)]="year">
+    </label>
+    <label>
+      {{ t('الشهر', 'Month') }}
+      <select name="month" [(ngModel)]="month">
+        <option value="">{{ t('كل الشهور', 'All months') }}</option>
+        @for (value of months; track value) { <option [value]="value">{{ monthName(value) }}</option> }
+      </select>
+    </label>
+    <label>
+      {{ t('الفرع', 'Branch') }}
+      <select name="branch" [(ngModel)]="branch">
+        <option value="">{{ t('كل التقارير', 'All reports') }}</option>
+        @for (option of archive()?.branches ?? []; track option.id) {
+          <option [value]="option.id ?? 'all'">{{ scopeLabel(option.name) }}</option>
+        }
+      </select>
+    </label>
+    <button type="submit">{{ t('بحث', 'Search') }}</button>
+  </form>
+
+  @if (downloadError()) {
+    <p role="alert">{{ t('تعذر تحميل ملف PDF. حاول مرة أخرى.', 'The PDF could not be downloaded. Try again.') }}</p>
+  }
+  @if (preview(); as report) {
+    <section class="preview" aria-labelledby="report-preview-heading">
+      <div class="preview-header">
+        <h2 id="report-preview-heading" tabindex="-1" #previewHeading>{{ monthLabel(report.month) }} · {{ scopeLabel(report.branchName) }}</h2>
+        <div class="actions">
+          <button type="button" [disabled]="!printReady()" (click)="print()">{{ t('طباعة', 'Print') }}</button>
+          <button type="button" [disabled]="downloading() !== null" (click)="download(report)">{{ t('تحميل PDF', 'Download PDF') }}</button>
+          <button type="button" (click)="closePreview()">{{ t('إغلاق المعاينة', 'Close preview') }}</button>
+        </div>
+      </div>
+      @if (previewHtml(); as html) {
+        <iframe #reportFrame sandbox="allow-same-origin allow-modals" [srcdoc]="html"
+          [title]="t('معاينة التقرير المالي الشهري', 'Monthly financial report preview')" (load)="printReady.set(true)"></iframe>
+      } @else if (previewError()) {
+        <p role="alert">{{ t('تعذر عرض المعاينة.', 'The preview could not be opened.') }}</p>
+        <button type="button" (click)="openPreview(report)">{{ t('إعادة المحاولة', 'Try again') }}</button>
+      } @else {
+        <p role="status">{{ t('جاري تحميل المعاينة…', 'Loading preview…') }}</p>
+      }
+    </section>
+  }
+
+  <section class="results" [attr.aria-busy]="loading()">
+    @if (loading()) {
+      <p role="status">{{ t('جاري تحميل التقارير…', 'Loading reports…') }}</p>
+    } @else if (listError()) {
+      <p role="alert">{{ t('تعذر تحميل أرشيف التقارير.', 'The report archive could not be loaded.') }}</p>
+      <button type="button" (click)="fetchPage()">{{ t('إعادة المحاولة', 'Try again') }}</button>
+    } @else if (archive()?.items?.length) {
+      <ul class="reports">
+        @for (report of archive()!.items; track report.id) {
+          <li>
+            <div>
+              <h2>{{ t('التقرير المالي الشهري', 'Monthly financial report') }} · {{ monthLabel(report.month) }}</h2>
+              <p>{{ scopeLabel(report.branchName) }} · {{ t('تاريخ الإصدار', 'Issued') }} {{ issueDate(report.issuedAt) }}</p>
+            </div>
+            <div class="actions">
+              <button type="button" (click)="openPreview(report, $event)">{{ t('معاينة', 'Preview') }}</button>
+              <button type="button" [disabled]="downloading() !== null" (click)="download(report)">{{ t('تحميل PDF', 'Download PDF') }}</button>
+            </div>
+          </li>
+        }
+      </ul>
+    } @else {
+      <p>{{ t('لا توجد تقارير صادرة تطابق البحث.', 'No issued reports match your search.') }}</p>
+    }
+
+    @if (!loading() && !listError() && (pageNumber > 1 || archive()?.hasMore)) {
+      <nav class="pagination" [attr.aria-label]="t('صفحات التقارير', 'Report pages')">
+        <button type="button" [disabled]="pageNumber === 1" (click)="selectPage(pageNumber - 1)">{{ t('السابق', 'Previous') }}</button>
+        <span>{{ pageNumber }}</span>
+        <button type="button" [disabled]="!archive()?.hasMore" (click)="selectPage(pageNumber + 1)">{{ t('التالي', 'Next') }}</button>
+      </nav>
+    }
+  </section>
+</section>

@@ -625,7 +625,7 @@ public sealed class RowSecurityDatabase : IAsyncLifetime
         var app = builder.Build();
         app.UseExceptionHandler(); app.UseRouting(); app.UseMiddleware<SessionSecurityMiddleware>();
         app.UseAuthentication(); app.UseMiddleware<TenantResolutionMiddleware>(); app.UseAuthorization();
-        app.MapClinicalWorkflowEndpoints(); app.MapImplantEndpoints(); app.MapIdentityEndpoints(); app.MapPatientEndpoints(); app.MapPublicBookingEndpoints(); app.MapOnboardingEndpoints(); app.MapBranchEndpoints(); app.MapBackupEndpoints();
+        app.MapClinicalWorkflowEndpoints(); app.MapImplantEndpoints(); app.MapIdentityEndpoints(); app.MapPatientEndpoints(); app.MapPublicBookingEndpoints(); app.MapOnboardingEndpoints(); app.MapBranchEndpoints(); app.MapBackupEndpoints(); app.MapReportEndpoints();
         app.MapDoctorEndpoints(); app.MapAppointmentEndpoints(); app.MapPrescriptionEndpoints();
         await app.StartAsync();
         return app;

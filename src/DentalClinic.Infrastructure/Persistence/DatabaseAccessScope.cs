@@ -16,6 +16,7 @@ public sealed class DatabaseAccessScope
     public IDisposable Onboarding() => Enter("onboarding");
     public IDisposable BranchAdministration() => Enter("branches");
     public IDisposable MailQueue() => Enter("mail");
+    internal IDisposable MonthlyReportIssuance() => Enter("monthly-report-issuance");
     public IDisposable Monitoring() => Enter("monitoring");
     public IDisposable Backup() => Enter("backup");
     public IDisposable PublicBooking(string slug, string managementHash)

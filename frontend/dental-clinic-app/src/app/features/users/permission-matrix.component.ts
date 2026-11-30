@@ -44,13 +44,14 @@ export class PermissionMatrixComponent {
     const map = new Map<string, string[]>();
     for (const permission of this.catalog) {
       const name = permission.split('.')[0];
+      if (name === 'CRM' || permission === 'Reports.CRM') continue;
       map.set(name, [...(map.get(name) || []), permission]);
     }
     return [...map].map(([name, items]) => ({ name, items }));
   }
   label(name: string) {
-    if (!this.arabic) return name === 'CRM' ? 'Customer follow-up' : name;
-    return ({ Patients: 'المرضى', Doctors: 'الأطباء', Appointments: 'المواعيد', Dental: 'الأسنان', DentalHistory: 'السجل العلاجي', Examination: 'الكشف', Treatments: 'العلاجات', TreatmentPlans: 'خطط العلاج', TreatmentCatalog: 'دليل العلاجات', Prescriptions: 'الروشتات', CRM: 'المتابعة', Finance: 'المالية', Reports: 'التقارير', Users: 'المستخدمون', Settings: 'الإعدادات', Notifications: 'الإشعارات', Inventory: 'المخزون', Pharmacy: 'الصيدلية', Lab: 'المعامل', Insurance: 'التأمينات', Backup: 'النسخ الاحتياطي' } as Record<string,string>)[name] || name;
+    if (!this.arabic) return name;
+    return ({ Patients: 'المرضى', Doctors: 'الأطباء', Appointments: 'المواعيد', Dental: 'الأسنان', DentalHistory: 'السجل العلاجي', Examination: 'الكشف', Treatments: 'العلاجات', TreatmentPlans: 'خطط العلاج', TreatmentCatalog: 'دليل العلاجات', Prescriptions: 'الروشتات', Finance: 'المالية', Reports: 'التقارير', Users: 'المستخدمون', Settings: 'الإعدادات', Notifications: 'الإشعارات', Inventory: 'المخزون', Pharmacy: 'الصيدلية', Lab: 'المعامل', Insurance: 'التأمينات', Backup: 'النسخ الاحتياطي' } as Record<string,string>)[name] || name;
   }
   count(items: string[]) { return items.filter(x => this.selected.includes(x)).length; }
   toggle(permission: string) { const set = new Set(this.selected); set.has(permission) ? set.delete(permission) : set.add(permission); this.selectedChange.emit([...set]); }

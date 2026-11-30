@@ -21,6 +21,8 @@ builder.Services.AddHostedService<NotificationOutboxProcessorHost>();
 builder.Services.AddHostedService<BookingReminderHost>();
 builder.Services.AddHostedService<ClinicOperationsAlertHost>();
 builder.Services.AddHostedService<FixedExpenseHost>();
+builder.Services.AddScoped<DentalClinic.Infrastructure.Services.MonthlyFinancialReportIssuer>();
+builder.Services.AddHostedService<MonthlyFinancialReportHost>();
 
 var host = builder.Build();
 await DentalClinic.Infrastructure.Persistence.DatabaseSecurityBootstrap.VerifyRuntimeAsync(host.Services);

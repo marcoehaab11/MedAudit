@@ -208,26 +208,6 @@ export interface PrescriptionReport {
   byDoctor: PrescriptionsByDoctor[];
 }
 
-export interface FollowUpsByType {
-  followUpType: string;
-  count: number;
-}
-export interface FollowUpsByAssignee {
-  assigneeId?: string;
-  assigneeName: string;
-  count: number;
-}
-
-export interface CrmReport {
-  followUpsCreated: number;
-  followUpsCompleted: number;
-  pendingFollowUps: number;
-  overdueFollowUps: number;
-  cancelledFollowUps: number;
-  byType: FollowUpsByType[];
-  byAssignee: FollowUpsByAssignee[];
-}
-
 @Injectable({ providedIn: 'root' })
 export class ReportsApiService {
   private readonly http = inject(HttpClient);
@@ -282,10 +262,6 @@ export class ReportsApiService {
     return this.http.get<PrescriptionReport>('/api/reports/prescriptions', {
       params: cleanParams(filter),
     });
-  }
-
-  getCrm(filter?: ReportFilter) {
-    return this.http.get<CrmReport>('/api/reports/crm', { params: cleanParams(filter) });
   }
 
   downloadCsv(reportType: string, filter?: ReportFilter) {
