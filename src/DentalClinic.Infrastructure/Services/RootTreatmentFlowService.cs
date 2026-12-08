@@ -75,6 +75,8 @@ public sealed class RootTreatmentFlowService(ApplicationDbContext db, IPermissio
             examination.Id, appointment.Id, examination.DoctorUserId, now, actor);
         var previous = RootTreatmentFlow.Parse(previousJson ?? "{}");
         var progress = state["progress"]!.AsObject(); var oldProgress = previous["progress"] as JsonObject ?? new JsonObject();
+        var quickClosed = RootTreatmentFlow.Done(progress, RootTreatmentFlow.QuickClose);
+        var newlyQuickClosed = quickClosed && !RootTreatmentFlow.Done(oldProgress, RootTreatmentFlow.QuickClose);
         var zone = TimeZoneInfo.FindSystemTimeZoneById(await db.TenantConfigurations.Select(c => c.TimeZone).SingleAsync(token));
         var visitDate = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(appointment.StartAt, zone).DateTime).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
         state["lastVisitDate"] = visitDate;
@@ -97,6 +99,8 @@ public sealed class RootTreatmentFlowService(ApplicationDbContext db, IPermissio
         var rootAlreadyBilled = planAlreadyBilled || await db.Revenues.AnyAsync(r => r.TreatmentId == parent.Id, token);
         var bundledLegacy = previous["billingReviewRequired"]?.ToString() == "true" || planAlreadyBilled || !parent.IsClinicalFlowContainer && parent.Type == TreatmentType.RootCanal && BundledRootTerms.Any(term => parent.TreatmentName.Contains(term, StringComparison.OrdinalIgnoreCase));
         state["billingReviewRequired"] = bundledLegacy;
+        if (newlyQuickClosed && bundledLegacy)
+            throw new DentalStateException("هذا العلاج مرتبط بباقة أو خطة حسابية قديمة. راجع تكاليفها مع الإدارة قبل تسجيل إجراء مالي جديد؛ السجل الطبي السابق محفوظ.");
         var components = await db.Treatments.Include(t => t.Teeth).Where(t => t.ParentTreatmentId == parent.Id).ToListAsync(token);
         var newlyCompleted = new List<Treatment>();
         async Task Component(string key, string catalogKey, string stepKey, TreatmentType type, bool planned)
@@ -128,11 +132,12 @@ public sealed class RootTreatmentFlowService(ApplicationDbContext db, IPermissio
             {
                 await permissions.EnsurePermissionAsync(Permissions.TreatmentsComplete, token);
                 var procedure = examination.AddProcedure(tooth, (DentalProcedureType)item.Type, [],
-                    $"{item.Name} / flow {parent.Id} / {key}", actor, examination.Version, now);
+                    $"{item.Name} / flow {parent.Id} / {(stepKey == RootTreatmentFlow.QuickClose ? stepKey : key)}", actor, examination.Version, now);
                 component.CompleteFlowComponent(appointment.Id, component.Version, now, procedure.Id); newlyCompleted.Add(component);
             }
         }
-        if (!rootAlreadyBilled && parent.Type == TreatmentType.RootCanal) await Component("root", "root", "obturation", TreatmentType.RootCanal, false);
+        if (!rootAlreadyBilled && parent.Type == TreatmentType.RootCanal)
+            await Component("root", "root", quickClosed ? RootTreatmentFlow.QuickClose : "obturation", TreatmentType.RootCanal, false);
         await Component("core", "permanent", "core", TreatmentType.Filling, false);
         if (state["temporaryFillings"] is JsonArray temporary && temporary.Any(t => t?["examinationId"]?.ToString() == examination.Id.ToString()))
         {
@@ -141,8 +146,8 @@ public sealed class RootTreatmentFlowService(ApplicationDbContext db, IPermissio
             await Component($"temporary:{examination.Id}", "temporary", "temporary-current", TreatmentType.Filling, false);
             progress.Remove("temporary-current");
         }
-        var plannedPost = state["decisionsMade"]?.ToString() == "true" && state["needsPost"]?.ToString() == "true";
-        var plannedCrown = parent.Type == TreatmentType.Crown || state["decisionsMade"]?.ToString() == "true" && state["needsCrown"]?.ToString() == "true";
+        var plannedPost = state["postDecisionMade"]?.ToString() == "true" && state["needsPost"]?.ToString() == "true";
+        var plannedCrown = parent.Type == TreatmentType.Crown || state["crownDecisionMade"]?.ToString() == "true" && state["needsCrown"]?.ToString() == "true";
         await Component("post", "post", "post", TreatmentType.Other, plannedPost);
         await Component("crown", parent.Type == TreatmentType.Crown ? "root" : "crown", "crown-cementation", TreatmentType.Crown, plannedCrown);
         foreach (var component in components.Where(c => c.Status is not (TreatmentStatus.Completed or TreatmentStatus.Cancelled) &&
@@ -154,9 +159,10 @@ public sealed class RootTreatmentFlowService(ApplicationDbContext db, IPermissio
         var stage = (RootCanalStage)RootTreatmentFlow.NextStage(state);
         var restoration = parent.Type == TreatmentType.Crown ? "crown-only" : plannedPost ? plannedCrown ? "post-core-crown" : "post-core" : plannedCrown ? "crown" : "composite";
         var json = state.ToJsonString();
-        if (existing is null) examination.AddEndodonticRecord(tooth, request.Notes, request.Canals, actor, examination.Version, now,
+        IReadOnlyCollection<EndodonticCanalInput> recordedCanals = quickClosed ? [] : request.Canals;
+        if (existing is null) examination.AddEndodonticRecord(tooth, request.Notes, recordedCanals, actor, examination.Version, now,
             stage, parent.Id, restoration, plannedPost ? request.PostType : null, plannedPost ? request.PostCanal : null, json);
-        else examination.UpdateEndodonticRecord(existing.Id, request.Notes, request.Canals, examination.Version, now,
+        else examination.UpdateEndodonticRecord(existing.Id, request.Notes, recordedCanals, examination.Version, now,
             stage, parent.Id, restoration, plannedPost ? request.PostType : null, plannedPost ? request.PostCanal : null, json);
         parent.SaveRootFlow(json, parent.Version, now);
         if (parent.Status is TreatmentStatus.Planned or TreatmentStatus.Scheduled)
@@ -170,6 +176,8 @@ public sealed class RootTreatmentFlowService(ApplicationDbContext db, IPermissio
             parent.Complete(parent.Version, now);
         }
         db.PlatformAuditLogs.Add(new(parent.TenantId, actor, PlatformAuditAction.EndodonticRecordUpdated, "RootTreatmentFlow", parent.Id, now, null));
+        if (newlyQuickClosed)
+            db.PlatformAuditLogs.Add(new(parent.TenantId, actor, PlatformAuditAction.EndodonticPhaseQuickClosed, "RootTreatmentFlow", parent.Id, now, null));
         try { await db.SaveChangesAsync(token); }
         catch (DbUpdateConcurrencyException) { throw new DentalConcurrencyException("The visit or treatment changed. Reload before saving."); }
         foreach (var completed in newlyCompleted) await revenue.EnsureForCompletedTreatmentAsync(completed.Id, token);

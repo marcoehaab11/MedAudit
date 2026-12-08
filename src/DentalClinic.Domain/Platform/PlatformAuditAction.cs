@@ -131,5 +131,6 @@ public enum PlatformAuditAction
     BranchCreated = 127,
     StaffTransferred = 128,
     PatientTransferred = 129,
-    AppointmentRoomAssigned = 130
+    AppointmentRoomAssigned = 130,
+    EndodonticPhaseQuickClosed = 131
 }

@@ -140,6 +140,7 @@ public sealed class EndodonticRecord : TenantOwnedEntity
         if (postType is not (null or "fiber" or "metal" or "custom")) throw new ArgumentException("Invalid post type.");
         if (stage == RootCanalStage.Completed && restorationType is "post-core" or "post-core-crown" && postType is null) throw new ArgumentException("Post type is required.");
         var cleanWorkflow = DentalText.Optional(workflowJson ?? WorkflowJson, nameof(workflowJson), 64000);
+        var quickClosed = false;
         if (cleanWorkflow is not null)
         {
             System.Text.Json.JsonDocument parsedWorkflow;
@@ -147,6 +148,10 @@ public sealed class EndodonticRecord : TenantOwnedEntity
             using var document = parsedWorkflow;
             var data = document.RootElement;
             if (data.ValueKind != System.Text.Json.JsonValueKind.Object || !data.TryGetProperty("version", out var version) || version.GetInt32() != 1) throw new ArgumentException("Invalid clinical workflow version.");
+            quickClosed = data.TryGetProperty("endoQuickClosed", out var quick) && quick.ValueKind == System.Text.Json.JsonValueKind.True
+                && data.TryGetProperty("progress", out var progress) && progress.ValueKind == System.Text.Json.JsonValueKind.Object
+                && progress.TryGetProperty(RootTreatmentFlow.QuickClose, out var closure) && closure.ValueKind == System.Text.Json.JsonValueKind.Object
+                && closure.TryGetProperty("completed", out var closed) && closed.ValueKind == System.Text.Json.JsonValueKind.True;
             if (stage == RootCanalStage.Completed)
             {
                 if (restorationType != "crown-only" && (!data.TryGetProperty("finalMaterial", out var material) || material.GetString() is not ("composite" or "amalgam" or "glass-ionomer"))) throw new ArgumentException("A permanent restoration is required before completion.");
@@ -155,7 +160,7 @@ public sealed class EndodonticRecord : TenantOwnedEntity
         }
         var cleanNotes = DentalText.Optional(notes, nameof(notes), 2000);
         var inputs = canalInputs?.ToArray() ?? throw new ArgumentNullException(nameof(canalInputs));
-        if (inputs.Length == 0 && restorationType != "crown-only") throw new ArgumentException("At least one canal is required.", nameof(canalInputs));
+        if (inputs.Length == 0 && restorationType != "crown-only" && !quickClosed) throw new ArgumentException("At least one canal is required.", nameof(canalInputs));
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var validated = new List<EndodonticCanal>();
         foreach (var input in inputs)

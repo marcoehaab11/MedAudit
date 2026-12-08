@@ -290,6 +290,37 @@ describe('ExaminationComponent', () => {
     const update=await rootFlowResponse(http,26,2,'new-root');expect(update.request.body.version).toBe('v2');expect(update.request.body.treatmentId).toBe('new-root');expect(update.request.body.canals[0].lengthMm).toBe(22);
     await second;flushAuxiliary(http);expect(c.rootCanalAutoErrors()).toEqual([]);http.expectNone(r=>r.url==='/api/treatments'&&r.method==='POST');
   });
+  it('submits quick closure without canal details and accepts the two decision stages', async () => {
+    const c = TestBed.createComponent(ExaminationComponent).componentInstance;
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne('/api/appointments/a1/examination').flush(examination());
+    flushAuxiliary(http);
+    c.catalog.set([{ id: 'rct', type: 4, name: 'RCT', code: 'RCT', defaultPrice: 1000, isActive: true }]);
+    c.toothService(26).catalogId = 'rct';
+    const draft = c.rootCanalFor(26);
+    draft.canals[0].lengthMm = 21;
+    draft.workflow!.endoQuickCloseRequested = true;
+    const pending = c.autoSaveRootCanal(26);
+    const request = http.expectOne('/api/examinations/e1/root-flow/26');
+    expect(request.request.body.canals).toEqual([]);
+    const sent = JSON.parse(request.request.body.workflowJson);
+    expect(sent.endoQuickCloseRequested).toBe(true);
+    request.flush({
+      treatmentId: 'quick-root', stage: 9, examinationVersion: 'v2',
+      workflowJson: JSON.stringify({ ...sent, revision: 'r1', endoQuickCloseRequested: false, endoQuickClosed: true,
+        progress: { 'endo-quick-close': { completed: true } } }),
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+    http.expectOne('/api/examinations/e1').flush({ ...examination(), version: 'v2' });
+    await pending;
+    flushAuxiliary(http);
+    expect(draft.stage).toBe(9);
+    expect(draft.canals).toEqual([]);
+    expect(c.validRootCanal(26)).toBe(true);
+    draft.stage = 10;
+    expect(c.validRootCanal(26)).toBe(true);
+  });
   it('automatically completes the existing root canal after the fourth step without a new charge', async () => {
     const fixture=TestBed.createComponent(ExaminationComponent),c=fixture.componentInstance,http=TestBed.inject(HttpTestingController);
     http.expectOne('/api/appointments/a1/examination').flush(examination());flushAuxiliary(http);

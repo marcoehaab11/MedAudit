@@ -28,7 +28,7 @@ import { FinanceApiService, PatientBalance } from '../finance/finance-api.servic
 import { FINDING_APPEARANCE, SELECTABLE_FINDING_TYPES, PROCEDURE_APPEARANCE, SURFACES } from './dental-appearance';
 import { DentalApiService, ExaminationDetails, ToothChartSummary, PatientDentalChart, EndodonticRecord } from './dental-api.service';
 import { RootCanalEditorComponent } from './root-canal-editor.component';
-import { RootCanalDraft, rootCanalDraft, rootCanalStages, serializeWorkflow, workflowFor } from './root-canal';
+import { plannedRestoration, RootCanalDraft, rootCanalDraft, rootCanalStages, serializeWorkflow, workflowFor } from './root-canal';
 import { DentalChartComponent } from './dental-chart.component';
 import { allowedCariesClasses, toothName } from './tooth-labels';
 import { ConfirmDialogService } from '../../shared/confirm-dialog.service';
@@ -2795,7 +2795,11 @@ export class ExaminationComponent {
   }
   validRootCanal(number: number) {
     const draft = this.rootCanalFor(number);
-    const valid = draft.stage >= 1 && draft.stage <= 8 && (draft.restorationType==='crown-only' || draft.canals.some(c=>c.enabled!==false)) && draft.notes.length <= 2000 && draft.canals.every(c => (c.lengthMm === null || Number.isFinite(c.lengthMm) && c.lengthMm > 0 && c.lengthMm <= 50) && c.finalFileSize.length <= 50);
+    const flow = workflowFor(draft);
+    const canalsOptional = draft.restorationType === 'crown-only' || flow.endoQuickClosed || flow.endoQuickCloseRequested;
+    const valid = Number.isInteger(draft.stage) && draft.stage >= 1 && draft.stage <= 10 && draft.notes.length <= 2000
+      && (canalsOptional || draft.canals.some(c => c.enabled !== false) && draft.canals.every(c =>
+        (c.lengthMm === null || Number.isFinite(c.lengthMm) && c.lengthMm > 0 && c.lengthMm <= 50) && c.finalFileSize.length <= 50));
     if (!valid) this.error.set(this.t('Check the treatment stage and canal measurements (greater than 0 and at most 50 mm).', 'راجع المرحلة وقياسات القنوات؛ الطول أكبر من صفر وحتى 50 مم.'));
     return valid;
   }
@@ -2846,9 +2850,9 @@ export class ExaminationComponent {
       if (this.rootCanalFor(number).stage === 6 && this.toothService(number).treatmentId) { await this.syncRootCanalStatus(number); this.loadTreatments(this.examination()!.patientId); }
       this.rootCanalAutoErrors.update(items => items.filter(item => item !== number));
       this.rootCanalAutoStatus.update(state => ({...state, [number]: this.t('Saved automatically', 'تم الحفظ تلقائيًا')}));
-    } catch {
+    } catch (error) {
       this.rootCanalAutoErrors.update(items => [...new Set([...items, number])]);
-      this.rootCanalAutoStatus.update(state => ({...state, [number]: this.t('Not saved — retry', 'لم يتم الحفظ — أعد المحاولة')}));
+      this.rootCanalAutoStatus.update(state => ({...state, [number]: parseApiError(error, this.t('Not saved — retry', 'لم يتم الحفظ — أعد المحاولة'))}));
     }
     finally {this.markRootPending(number,-1);}
   }
@@ -2857,16 +2861,25 @@ export class ExaminationComponent {
     const row = this.toothService(number), draft = this.rootCanalFor(number);
     const beforeSignature=this.rootDraftSignature(draft);
     const existing = row.treatmentId ? exam.endodonticRecords.find(record => record.toothNumber === number && record.treatmentId === row.treatmentId) : undefined;
-    const request = { newExecutionId: row.newExecutionId ??= crypto.randomUUID(), workflowJson: serializeWorkflow(draft), catalogItemId:row.catalogId,priceTierId:row.tierId, postType: workflowFor(draft).needsPost ? draft.postType : null, postCanal: workflowFor(draft).needsPost ? draft.postCanal : null, treatmentId: row.treatmentId, notes: draft.notes || undefined, canals: draft.canals.filter(c=>c.enabled!==false).map(c => ({ ...c, finalFileSize: c.finalFileSize || undefined })), version: exam.version };
+    const flow = workflowFor(draft);
+    const quickClose = flow.endoQuickCloseRequested || flow.endoQuickClosed;
+    const request = { newExecutionId: row.newExecutionId ??= crypto.randomUUID(), workflowJson: serializeWorkflow(draft), catalogItemId:row.catalogId,priceTierId:row.tierId, postType: flow.needsPost ? draft.postType : null, postCanal: flow.needsPost && !quickClose ? draft.postCanal : null, treatmentId: row.treatmentId, notes: draft.notes || undefined, canals: quickClose ? [] : draft.canals.filter(c=>c.enabled!==false).map(c => ({ ...c, finalFileSize: c.finalFileSize || undefined })), version: exam.version };
     try {
       const saved=await firstValueFrom(this.api.saveRootFlow(exam.id,number,request));
       const changedWhileSaving=this.rootDraftSignature(draft)!==beforeSignature;
       row.treatmentId=saved.treatmentId;if(saved.price!==undefined)row.price=saved.price;draft.workflow=JSON.parse(saved.workflowJson);draft.stage=saved.stage;
+      if (draft.workflow && draft.restorationType !== 'crown-only') {
+        draft.restorationType = plannedRestoration(draft.workflow.needsPost, draft.workflow.needsCrown);
+      }
+      if (draft.workflow?.endoQuickClosed) {
+        draft.canals = [];
+        draft.postCanal = null;
+      }
       this.rootCanalDrafts.set(number,{treatmentId:saved.treatmentId,draft});
       if(changedWhileSaving)this.rootSavedSignatures.delete(number);else this.rootSavedSignatures.set(number,this.rootDraftSignature(draft));
       this.rootCanalAutoErrors.update(items=>items.filter(item=>item!==number));
       this.applyRootCanalStatus(number);
-    }catch(error){draft.stage=existing?.stage??this.previousRootCanals(number)[0]?.stage??(draft.restorationType==='crown-only'?8:1);throw error;}
+    }catch(error){const record=existing??this.previousRootCanals(number)[0];draft.stage=record?rootCanalDraft(number,record).stage:(draft.restorationType==='crown-only'?8:1);throw error;}
     this.examination.set(await firstValueFrom(this.api.examination(exam.id)));
     this.loadPatient(exam.patientId);
   }

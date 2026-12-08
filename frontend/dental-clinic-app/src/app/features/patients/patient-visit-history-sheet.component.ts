@@ -8,6 +8,7 @@ import { catchError } from 'rxjs/operators';
 import { LocalizationService } from '../../core/localization.service';
 import { AppointmentApiService, AppointmentDetails, AppointmentItem } from '../appointments/appointment-api.service';
 import { DentalApiService, ExaminationDetails } from '../dental/dental-api.service';
+import { isEndoQuickClosed } from '../dental/root-canal';
 import { FINDING_APPEARANCE } from '../dental/dental-appearance';
 import { FinanceApiService, PatientBalance, Payment, Revenue } from '../finance/finance-api.service';
 import { Prescription, PrescriptionApiService, PrescriptionList } from '../prescriptions/prescription-api.service';
@@ -249,7 +250,9 @@ export interface VisitHistoryStageData {
                             @for (endo of v.examination.endodonticRecords; track endo.id) {
                               <div class="finding-item endo-item">
                                 <span class="tooth-pill">#{{ endo.toothNumber }}</span>
-                                <span class="finding-name">🔬 {{ t('Endodontic Root Canal', 'علاج جذور') }}:</span>
+                                <span class="finding-name">🔬 {{ wasEndoQuickClosed(endo)
+                                  ? t('Endo quickly closed without canal details', 'مرحلة العصب اتقفلت من غير تسجيل تفاصيل القنوات')
+                                  : t('Endodontic Root Canal', 'علاج جذور') }}</span>
                                 <span class="endo-canals">
                                   @for (c of endo.canals; track c.id) {
                                     <small>{{ c.name }}: {{ c.lengthMm }}mm</small>
@@ -1077,6 +1080,7 @@ export interface VisitHistoryStageData {
   `]
 })
 export class PatientVisitHistorySheetComponent implements OnInit, OnChanges {
+  readonly wasEndoQuickClosed = isEndoQuickClosed;
   @Input({ required: true }) patientId!: string;
   @Output() close = new EventEmitter<void>();
 

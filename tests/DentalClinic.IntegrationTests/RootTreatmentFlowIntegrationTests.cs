@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using DentalClinic.Application.Appointments;
 using DentalClinic.Domain.Appointments;
 using DentalClinic.Domain.Dental;
+using DentalClinic.Domain.Platform;
 using DentalClinic.Domain.Treatments;
 using DentalClinic.Infrastructure.Persistence;
 using DentalClinic.Infrastructure.Services;
@@ -28,6 +29,8 @@ public sealed partial class RowLevelSecurityTests
         var post = Catalog(TreatmentType.Other, "Fiber post", "FLOW-POST", 300);
         var crown = Catalog(TreatmentType.Crown, "Crown", "FLOW-CROWN", 800);
         await db.SaveChangesAsync();
+        var finance = scope.ServiceProvider.GetRequiredService<DentalClinic.Application.Finance.IFinanceStore>();
+        var initialRevenue = (await finance.PatientBalanceAsync(database.PatientA, CancellationToken.None))!.TotalRevenue;
         var visit = await RootVisitAsync(scope.ServiceProvider, db, 40);
         var service = scope.ServiceProvider.GetRequiredService<RootTreatmentFlowService>();
         var state = RootTreatmentFlow.Parse("""{"version":1,"needsPost":false,"needsCrown":false,"crown":{"type":"Crown","material":"Zirconia","shade":"A2","laboratory":"Lab","completed":[false,false,false,false,false]}}""");
@@ -47,20 +50,24 @@ public sealed partial class RowLevelSecurityTests
                 new(26, "Cannot bypass the flow", RootFlowCanals, RootCanalStage.Completed, parentId, "composite", WorkflowJson: state.ToJsonString()), visit.Version, CancellationToken.None));
         await Step("length"); Assert.False(await db.Revenues.AnyAsync(r => r.TreatmentId == parentId));
         state["obturationDone"] = true; await Step("obturation");
+        Assert.Equal(9, RootTreatmentFlow.NextStage(state));
         state["finalMaterial"] = "temporary"; state["temporaryRequested"] = true; await Save(); await Save();
-        Assert.Equal(5, RootTreatmentFlow.NextStage(state));
+        Assert.Equal(9, RootTreatmentFlow.NextStage(state));
         Assert.Equal(2, await db.Treatments.CountAsync(t => t.ParentTreatmentId == parentId && t.Status == TreatmentStatus.Completed));
         visit.Complete(visit.Version, now); await db.SaveChangesAsync();
         visit = await RootVisitAsync(scope.ServiceProvider, db, 41); await Save();
         Assert.Equal(access, state["progress"]!["access"]!.ToJsonString());
-        state["finalMaterial"] = "composite"; await Step("core");
-        state["decisionsMade"] = true; state["needsPost"] = true; state["needsCrown"] = true; await Save();
-        Assert.Equal(2, await db.Treatments.CountAsync(t => t.ParentTreatmentId == parentId && t.Status == TreatmentStatus.Planned));
-        var balance = await scope.ServiceProvider.GetRequiredService<DentalClinic.Application.Finance.IFinanceStore>().PatientBalanceAsync(database.PatientA, CancellationToken.None);
-        Assert.Equal(1300, balance!.TotalRevenue);
+        state["postDecisionMade"] = true; state["needsPost"] = true; await Save();
+        Assert.Equal(7, RootTreatmentFlow.NextStage(state));
+        Assert.Equal(1, await db.Treatments.CountAsync(t => t.ParentTreatmentId == parentId && t.Status == TreatmentStatus.Planned));
+        var balance = await finance.PatientBalanceAsync(database.PatientA, CancellationToken.None);
+        Assert.Equal(1100, balance!.TotalRevenue - initialRevenue);
         state["postType"] = "fiber"; state["postCanal"] = "MB"; state["postSize"] = "2"; state["postDone"] = true; await Step("post");
         visit.Complete(visit.Version, now); await db.SaveChangesAsync();
         visit = await RootVisitAsync(scope.ServiceProvider, db, 42); await Save();
+        state["finalMaterial"] = "composite"; await Step("core");
+        Assert.Equal(10, RootTreatmentFlow.NextStage(state));
+        state["crownDecisionMade"] = true; state["needsCrown"] = true; await Save();
         foreach (var index in new[] { 0, 1, 3 }) { state["crown"]!["completed"]![index] = true; await Save(); }
         Assert.Equal(4, await db.Revenues.CountAsync(r => db.Treatments.Any(t => t.Id == r.TreatmentId && t.ParentTreatmentId == parentId)));
         state["crown"]!["completed"]![4] = true; await Save();
@@ -76,6 +83,31 @@ public sealed partial class RowLevelSecurityTests
         using var other = database.Scope(database.MemberB);
         var foreignDb = other.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         Assert.Empty(await foreignDb.Treatments.IgnoreQueryFilters().Where(t => t.ParentTreatmentId == parentId).ToListAsync());
+    }
+    [Fact]
+    public async Task QuickCloseBillsOneRootComponentAndWritesOneDedicatedAuditEntry()
+    {
+        using var scope = database.Scope(database.AdminA);
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var now = DateTimeOffset.UtcNow;
+        if (!await db.FinancialCategories.AnyAsync(c => c.Code == "TREATMENT_REVENUE"))
+            db.FinancialCategories.Add(new(database.TenantA, "Treatment revenue", "TREATMENT_REVENUE", DentalClinic.Domain.Finance.FinancialCategoryType.Revenue, null, now));
+        var root = new TreatmentCatalogItem(database.TenantA, TreatmentType.RootCanal, "Root canal", "FLOW-QUICK", null, 750, now);
+        db.TreatmentCatalogItems.Add(root);
+        await db.SaveChangesAsync();
+        var visit = await RootVisitAsync(scope.ServiceProvider, db, 43);
+        var service = scope.ServiceProvider.GetRequiredService<RootTreatmentFlowService>();
+        var saved = await service.SaveAsync(visit.Id, 26, new(visit.Version, null, root.Id, null, [],
+            """{"version":1,"endoQuickCloseRequested":true}""", null, null), CancellationToken.None);
+        Assert.Equal(RootCanalStage.NextProcedures, saved.Stage);
+        await service.SaveAsync(visit.Id, 26, new(saved.ExaminationVersion, saved.TreatmentId, root.Id, null, [],
+            saved.WorkflowJson, null, null), CancellationToken.None);
+        var component = await db.Treatments.SingleAsync(t => t.ParentTreatmentId == saved.TreatmentId);
+        Assert.Equal("root", component.FlowComponentKey);
+        Assert.Equal(750, (await db.Revenues.SingleAsync(r => r.TreatmentId == component.Id)).Amount);
+        Assert.Empty(visit.EndodonticRecords.Single().Canals);
+        var audit = await db.PlatformAuditLogs.SingleAsync(a => a.EntityId == saved.TreatmentId && a.Action == PlatformAuditAction.EndodonticPhaseQuickClosed);
+        Assert.Equal(database.AdminA, audit.UserId);
     }
     [Fact]
     public async Task ConcurrentFirstSavesCreateOnlyOneRootFlowAndNoPrematureRevenue()

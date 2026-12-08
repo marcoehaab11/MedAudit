@@ -2,16 +2,20 @@ import { DatePipe } from '@angular/common';
 import { Component, EventEmitter, Input, Output, OnDestroy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { EndodonticRecord } from './dental-api.service';
-import { RootCanalDraft, rootCanalStages, workflowFor } from './root-canal';
+import { isEndoQuickClosed, plannedRestoration, RootCanalDraft, rootCanalStages, workflowFor } from './root-canal';
 import { CrownEditorComponent } from './crown-editor.component';
 import { CatalogItem, parseCatalogItem } from '../treatments/treatment-api.service';
 @Component({selector:'app-root-canal-editor',imports:[FormsModule,DatePipe,CrownEditorComponent],template:`
 <section class="root-canal-card"><h4>{{ standalone ? (english?'Crown details':'تفاصيل الكراون') : (english?'Root canal details':'تفاصيل حشو العصب') }}</h4>
-@for(record of previous;track record.id){<details class="previous-session"><summary>{{english?'Previous session':'الجلسة السابقة'}} · {{(record.updatedAt || record.createdAt)|date:'dd/MM/yyyy'}} · {{stageName(record.stage,record.restorationType ?? undefined)}}</summary><div class="previous-canals">@for(canal of record.canals;track canal.id){<span>{{canal.name}} · {{canal.lengthMm ?? '—'}} mm · {{canal.finalFileSize || '—'}}</span>}</div><p class="clinical-notes">{{record.notes}}</p></details>}
+@for(record of previous;track record.id){<details class="previous-session"><summary>{{english?'Previous session':'الجلسة السابقة'}} · {{(record.updatedAt || record.createdAt)|date:'dd/MM/yyyy'}} · {{stageName(record.stage,record.restorationType ?? undefined)}}</summary>@if(wasQuickClosed(record)){<p>{{quickClosedLabel}}</p>}<div class="previous-canals">@for(canal of record.canals;track canal.id){<span>{{canal.name}} · {{canal.lengthMm ?? '—'}} mm · {{canal.finalFileSize || '—'}}</span>}</div><p class="clinical-notes">{{record.notes}}</p></details>}
 @if(saveState || pendingSave){<p class="auto-save-status" role="status">{{pendingSave?(english?'Saving…':'جارٍ الحفظ التلقائي…'):saveState}} @if(saveFailed){<button type="button" (click)="changed.emit()">{{english?'Retry':'إعادة المحاولة'}}</button>}</p>}
 @if(completedSteps.length){<details class="previous-session saved-flow-steps"><summary>{{english?'Saved treatment steps':'الخطوات المنفذة والمحفوظة'}}</summary>@for(entry of completedSteps;track entry.key){<p><strong>{{stepLabel(entry.key)}}</strong> · {{(entry.value.visitDate || entry.value.completedAt || entry.value.recordedAt)|date:'dd/MM/yyyy'}} @if(entry.value.legacyImported){<small>{{english?'Retained from the earlier clinical record':'محفوظة من السجل الطبي السابق'}}</small>}</p>}</details>}
 @if(!standalone){<ol class="root-stage-timeline" dir="ltr" [attr.aria-label]="english?'Root canal treatment steps':'خطوات علاج حشو العصب'">@for(stage of stages;track stage.value;let index=$index){<li [class.active]="draft.stage!==6 && currentStage.value===stage.value" [class.done]="draft.stage===6 || index < currentStageIndex" [attr.aria-current]="draft.stage!==6 && currentStage.value===stage.value?'step':null"><span class="timeline-number">{{draft.stage===6 || index < currentStageIndex?'✓':stage.number}}</span><span class="timeline-label">{{stage.en}}</span></li>}</ol>}
 <fieldset [disabled]="disabled">
+@if(!standalone){
+ <div class="stage-actions"><button type="button" [disabled]="!canQuickClose" (click)="quickClose()">{{english?'Endo finished':'الاندو خلص'}}</button>
+ @if(workflow.endoQuickClosed){<span>{{quickClosedLabel}}</span>}</div>
+}
 @if(draft.stage===6){<p class="completed-stage">✓ {{standalone?(english?'Crown completed':'تم الانتهاء من الكراون'):'Treatment stages completed'}}</p>}
 @else {
 @if(!standalone){<h5 class="current-stage" dir="ltr">{{currentStage.number}}- {{currentStage.en}}</h5>}
@@ -25,20 +29,20 @@ import { CatalogItem, parseCatalogItem } from '../treatments/treatment-api.servi
  <button type="button" class="obturation-button" [class.done]="workflow.obturationDone" [attr.aria-pressed]="workflow.obturationDone" (click)="toggleObturation()">{{workflow.obturationDone ? 'Obturation done' : 'Obturation'}}</button>
 }
 @if(currentStage.value===7 || currentStage.value===9){
-@if(currentStage.value===9){<p>{{english?'Choose the procedures required for this tooth. Planning does not add a charge.':'حدد الإجراءات المطلوبة لهذا السن. الاختيار كمخطط لا يضيف تكلفة.'}}</p><section class="clinical-option"><div class="choice-toggle"><strong>Post — دعامة</strong><div><button type="button" [class.active]="!workflow.needsPost" (click)="setPost(false)">{{english?'No':'لا'}}</button><button type="button" [class.active]="workflow.needsPost" (click)="setPost(true)">{{english?'Yes':'نعم'}}</button></div></div></section>}
+@if(currentStage.value===9){<section class="clinical-option"><div class="choice-toggle"><strong>{{english?'Will you place a post?':'هل هتعمل دعامة؟'}}</strong><div><button type="button" [class.active]="!workflow.needsPost" (click)="setPost(false)">{{english?'No':'لا'}}</button><button type="button" [class.active]="workflow.needsPost" (click)="setPost(true)">{{english?'Yes':'نعم'}}</button></div></div></section>}
  @if(currentStage.value===7){<div class="post-fields" dir="ltr"><label>Post canal<select [(ngModel)]="draft.postCanal" (ngModelChange)="scheduleSave()"><option [ngValue]="null">Select canal</option>@for(canal of selectedCanals;track canal.name){<option [value]="canal.name">{{canal.name}}</option>}</select></label><label>Post type<select [(ngModel)]="draft.postType" (ngModelChange)="scheduleSave()"><option [ngValue]="null">Select type</option><option value="fiber">Fiber post</option><option value="metal">Metal post</option><option value="custom">Custom post</option></select></label><label>Post size<input [(ngModel)]="workflow.postSize" maxlength="50" (ngModelChange)="scheduleSave()"/></label></div><label class="stage-check"><input type="checkbox" [(ngModel)]="workflow.postDone" (ngModelChange)="scheduleSave()">{{english?'Post completed today':'تم تنفيذ الدعامة اليوم'}}</label>}
 }
 @if(currentStage.value===5){
  <div class="restoration-options">@for(material of materials;track material.value){<label [class.active]="workflow.finalMaterial===material.value"><input type="radio" [name]="groupId+'-final-restoration'" [value]="material.value" [(ngModel)]="workflow.finalMaterial" (ngModelChange)="scheduleSave()"/><span>{{material.label}}</span></label>}</div>
  @if(workflow.finalMaterial==='temporary'){<p class="stage-warning">{{english?'Temporary filling — treatment remains unfinished. Continue at the next visit.':'حشو مؤقت — العلاج لسه غير مكتمل، وهنكمل من نفس المرحلة في الزيارة الجاية.'}}</p>}
 }
-@if(currentStage.value===9){<section class="clinical-option"><div class="choice-toggle"><strong>Crown — كراون</strong><div><button type="button" [class.active]="!workflow.needsCrown" (click)="setCrown(false)">{{english?'No':'لا'}}</button><button type="button" [class.active]="workflow.needsCrown" (click)="setCrown(true)">{{english?'Yes':'نعم'}}</button></div></div></section>}
+@if(currentStage.value===10){<section class="clinical-option"><div class="choice-toggle"><strong>{{english?'Is a crown needed?':'محتاج كراون؟'}}</strong><div><button type="button" [class.active]="!workflow.needsCrown" (click)="setCrown(false)">{{english?'No':'لا'}}</button><button type="button" [class.active]="workflow.needsCrown" (click)="setCrown(true)">{{english?'Yes':'نعم'}}</button></div></div></section>}
 @for(key of billingKeys;track key){<label class="billing-choice">{{billingLabel(key)}}<select [ngModel]="workflow.billingCatalogIds![key] || ''" (ngModelChange)="workflow.billingCatalogIds![key]=$event;scheduleSave()"><option value="">{{english?'Choose from clinic price list':'اختر من قائمة أسعار العيادة'}}</option>@for(item of billingOptions(key);track item.id){<option [value]="item.id">{{catalogName(item)}} — {{item.defaultPrice}}</option>}</select><small>{{english?'The approved price is recorded once when the procedure is completed.':'يُسجل سعر الإجراء مرة واحدة عند اكتماله، ولا يُفوتر بمجرد التخطيط.'}}</small></label>}
 @if(currentStage.value===8){<app-crown-editor [draft]="workflow.crown" [lockedSteps]="crownLocks" [english]="english" [disabled]="disabled" (changed)="scheduleSave()" (finished)="finishCrown()"/>}
 @if(measurementError || postError || stageError){<p role="alert" class="stage-error">{{stageError || (postError?(english?'Select the post canal, type and size.':'حدد قناة الدعامة ونوعها ومقاسها.'):(english?'Enter valid working lengths and final file sizes for the selected canals.':'أدخل أطوال العمل ومقاسات الملفات للقنوات المختارة.'))}}</p>}
 }
 <label>{{english?'Session notes / remaining work':'ملاحظات الجلسة / العمل المتبقي'}}<textarea [(ngModel)]="draft.notes" (ngModelChange)="scheduleSave()" maxlength="2000" rows="3"></textarea></label>
-<div class="stage-actions">@if(!standalone && draft.stage!==1){<button type="button" class="previous-stage" (click)="previousStage()">{{english?'Previous step':'الخطوة السابقة'}}</button>}
+<div class="stage-actions">@if(!standalone && draft.stage!==1 && !workflow.endoQuickClosed){<button type="button" class="previous-stage" (click)="previousStage()">{{english?'Previous step':'الخطوة السابقة'}}</button>}
 @if(draft.stage!==6 && currentStage.value!==8){<button type="button" class="complete-stage" (click)="completeStage()">{{english?'Save this stage and continue':'حفظ هذه المرحلة والانتقال للخطوة التالية'}}</button>}
 @if(canSave){<button type="button" (click)="save.emit()">{{english?'Save session progress':'حفظ تقدم الجلسة'}}</button>} @else{<small>{{english?'Save stages here. Only completed procedures are added to the account.':'احفظ الخطوات من هنا؛ الإجراءات المكتملة فقط تُضاف للحساب.'}}</small>}</div>
 </fieldset></section>`,
@@ -81,11 +85,25 @@ export class RootCanalEditorComponent implements OnDestroy {
  readonly materials=[{value:'amalgam',label:'Amalgam'},{value:'composite',label:'Composite'},{value:'glass-ionomer',label:'Glass Ionomer'},{value:'temporary',label:'Temporary filling'}];
  get standalone(){return this.draft.restorationType==='crown-only';}
  get workflow(){return workflowFor(this.draft);}
+ readonly wasQuickClosed = isEndoQuickClosed;
+ get quickClosedLabel() { return this.english ? 'Endo quickly closed without canal details' : 'مرحلة العصب اتقفلت من غير تسجيل تفاصيل القنوات'; }
+ get canQuickClose() {
+   return !this.disabled && !this.standalone && [1, 2, 3, 4].includes(this.draft.stage)
+     && !this.workflow.progress?.['obturation']?.completed
+     && !this.workflow.endoQuickClosed && !this.workflow.endoQuickCloseRequested;
+ }
+ quickClose() {
+   if (!this.canQuickClose) return;
+   this.stageError = '';
+   this.measurementError = false;
+   this.workflow.endoQuickCloseRequested = true;
+   this.persist();
+ }
  get selectedCanals(){return this.draft.canals.filter(c=>c.enabled!==false);}
  get completedSteps(){return Object.entries(this.workflow.progress??{}).filter(([,value])=>value.completed).map(([key,value])=>({key,value}));}
- stepLabel(key:string){return ({access:'Access opening — فتح الحجرة',length:'Working lengths — الأطوال والملفات',obturation:'Obturation — حشو القنوات',core:'Permanent core — الحشو الدائم',post:'Post — الدعامة','crown-preparation':'Crown preparation — تحضير السن','crown-impression':'Impression / Scan — الطبعة','crown-temporary':'Temporary crown — كراون مؤقت','crown-tryin':'Crown try-in — تجربة الكراون','crown-cementation':'Final cementation — التثبيت النهائي'} as Record<string,string>)[key]??key;}
+ stepLabel(key:string){return ({access:'Access opening — فتح الحجرة',length:'Working lengths — الأطوال والملفات',obturation:'Obturation — حشو القنوات','endo-quick-close':this.quickClosedLabel,core:'Permanent core — الحشو الدائم',post:'Post — الدعامة','crown-preparation':'Crown preparation — تحضير السن','crown-impression':'Impression / Scan — الطبعة','crown-temporary':'Temporary crown — كراون مؤقت','crown-tryin':'Crown try-in — تجربة الكراون','crown-cementation':'Final cementation — التثبيت النهائي'} as Record<string,string>)[key]??key;}
  get crownLocks(){return ['crown-preparation','crown-impression','crown-temporary','crown-tryin','crown-cementation'].map(key=>!!this.workflow.progress?.[key]?.completed);}
- get billingKeys():string[]{if(this.currentStage.value===5)return [this.workflow.finalMaterial==='temporary'?'temporary':'permanent'];if(this.currentStage.value===7)return ['post'];if(this.currentStage.value===9)return [...(this.workflow.needsPost?['post']:[]),...(this.workflow.needsCrown?['crown']:[])];if(this.currentStage.value===8&&!this.standalone)return ['crown'];return [];}
+ get billingKeys():string[]{if(this.currentStage.value===5)return [this.workflow.finalMaterial==='temporary'?'temporary':'permanent'];if(this.currentStage.value===7)return ['post'];if(this.currentStage.value===8&&!this.standalone)return ['crown'];return [];}
  billingOptions(key:string){const type=key==='post'?6:key==='crown'?5:1;return this.catalog.filter(item=>item.isActive&&item.type===type&&(key!=='post'||/post|دعامة|دعامه/i.test(item.name+' '+item.code)));}
  billingLabel(key:string){return ({temporary:'Temporary filling — الحشو المؤقت',permanent:'Permanent core — الحشو الدائم',post:'Post — الدعامة',crown:'Crown — الكراون'} as Record<string,string>)[key];}
  catalogName(item:CatalogItem){const parsed=parseCatalogItem(item);return this.english?parsed.nameEn:parsed.nameAr;}
@@ -100,7 +118,7 @@ export class RootCanalEditorComponent implements OnDestroy {
  addCanal(){if(this.disabled)return;const name=this.newCanal.trim();if(!name || this.draft.canals.some(c=>c.name.toLowerCase()===name.toLowerCase())){this.stageError=this.english?'Enter a unique canal name.':'اكتب اسم قناة مختلف.';return;}this.draft.canals.push({name,lengthMm:null,finalFileSize:'',enabled:true});this.newCanal='';this.stageError='';this.scheduleSave();}
  setPost(value:boolean){if(this.disabled)return;this.workflow.needsPost=value;this.updateMode();this.scheduleSave();}
  setCrown(value:boolean){if(this.disabled)return;this.workflow.needsCrown=value;this.updateMode();this.scheduleSave();}
- private updateMode(){if(this.standalone)return;this.draft.restorationType=this.workflow.needsPost?(this.workflow.needsCrown?'post-core-crown':'post-core'):(this.workflow.needsCrown?'crown':'composite');}
+ private updateMode(){if(this.standalone)return;this.draft.restorationType=plannedRestoration(this.workflow.needsPost,this.workflow.needsCrown);}
  completeStage(event?:Event){
   if(event?.target)(event.target as HTMLInputElement).checked=false;
   if(this.disabled||this.draft.stage===6)return;this.stageError='';this.measurementError=false;this.postError=false;
@@ -108,14 +126,15 @@ export class RootCanalEditorComponent implements OnDestroy {
   if(current===1&&!this.selectedCanals.length){this.stageError=this.english?'Select at least one canal.':'اختر قناة واحدة على الأقل.';return;}
   if(current===2){this.measurementError=!this.selectedCanals.length||this.selectedCanals.some(c=>c.lengthMm===null||!Number.isFinite(c.lengthMm)||c.lengthMm<=0||c.lengthMm>50||!c.finalFileSize.trim());if(this.measurementError)return;}
   if(current===4&&!this.workflow.obturationDone){this.stageError=this.english?'Confirm obturation is done.':'أكد إتمام حشو القنوات.';return;}
-  if(current===7){this.postError=!this.workflow.postDone||!this.draft.postType||!this.selectedCanals.some(c=>c.name===this.draft.postCanal)||!this.workflow.postSize.trim();if(this.postError)return;}
+  if(current===7){const validCanal=this.workflow.endoQuickClosed&&!this.draft.postCanal||this.selectedCanals.some(c=>c.name===this.draft.postCanal);this.postError=!this.workflow.postDone||!this.draft.postType||!validCanal||!this.workflow.postSize.trim();if(this.postError)return;}
   if(current===5){if(!this.workflow.finalMaterial){this.stageError=this.english?'Choose a restoration material.':'اختر مادة الترميم.';return;}if(this.workflow.finalMaterial==='temporary'){this.workflow.temporaryRequested=true;this.draft.stage=5;this.persist();return;}}
   if(current===8)return;
-  if(current===9)this.workflow.decisionsMade=true;
+  if(current===9)this.workflow.postDecisionMade=true;
+  if(current===10)this.workflow.crownDecisionMade=true;
   const key=({1:'access',2:'length',4:'obturation',5:'core',7:'post'} as Record<number,string>)[current];if(key)this.workflow.progress![key]={completed:true};
   const index=this.currentStageIndex;this.draft.stage=this.stages[index+1]?.value ?? 6;this.persist();
  }
  finishCrown(){if(this.disabled)return;if(this.workflow.crown.completed.some((done,index)=>index!==2&&!done)){this.stageError=this.english?'Complete the crown steps first.':'أكمل خطوات الكراون أولًا.';return;}if(!this.standalone&&(!this.workflow.finalMaterial||this.workflow.finalMaterial==='temporary')){this.draft.stage=5;this.stageError=this.english?'A permanent restoration is still required.':'الترميم الدائم لسه مطلوب.';return;}this.draft.stage=6;this.persist();}
- previousStage(){if(this.disabled)return;const index=this.draft.stage===6?this.stages.length:this.currentStageIndex;this.draft.stage=this.stages[Math.max(0,index-1)].value;this.measurementError=false;this.postError=false;this.stageError='';this.changed.emit();}
- stageName(value?:number|null,mode=this.draft.restorationType){if(value===6)return 'Treatment stages completed';const stage=rootCanalStages(mode).find(s=>s.value===(value===3?2:value===7?4:value));return stage?stage.number+'- '+stage.en:this.english?'Stage not recorded':'المرحلة غير مسجلة';}
+ previousStage(){if(this.disabled||this.workflow.endoQuickClosed)return;const index=this.draft.stage===6?this.stages.length:this.currentStageIndex;this.draft.stage=this.stages[Math.max(0,index-1)].value;this.measurementError=false;this.postError=false;this.stageError='';this.changed.emit();}
+ stageName(value?:number|null,mode=this.draft.restorationType){if(value===6)return 'Treatment stages completed';const stage=rootCanalStages(mode).find(s=>s.value===(value===3?2:value));return stage?stage.number+'- '+stage.en:this.english?'Stage not recorded':'المرحلة غير مسجلة';}
 }
