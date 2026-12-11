@@ -381,7 +381,7 @@
                 if (!form.querySelector('[name="file"]').files.length) { preview.textContent = 'Select a backup file first.'; return; }
                 preview.textContent = 'Checking backup…';
                 try {
-                    const response = await fetch(form.dataset.previewUrl, { method: 'POST', body: new FormData(form), credentials: 'same-origin' });
+                    const response = await fetch(form.dataset.previewUrl, { method: 'POST', body: new FormData(form) });
                     const result = await response.json();
                     if (!response.ok) throw new Error(result.error || 'Backup could not be inspected.');
                     preview.textContent = result.branches

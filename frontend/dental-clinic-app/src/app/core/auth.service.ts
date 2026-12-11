@@ -50,8 +50,8 @@ export class AuthService {
   }
   setDisplayName(_name: string): void { this.restoreSession().subscribe(); }
 
-  login(email: string, password: string) {
-    return this.http.post<LoginResponse>('/api/auth/login', { email, password }).pipe(tap(result => this.applySession(result)));
+  login(email: string, password: string, preferredTenantId?: string) {
+    return this.http.post<LoginResponse>('/api/auth/login', { email, password, preferredTenantId }).pipe(tap(result => this.applySession(result)));
   }
   switchClinic(tenantId: string) {
     return this.http.post<LoginResponse>('/api/auth/switch-clinic', { tenantId }).pipe(tap(result => {

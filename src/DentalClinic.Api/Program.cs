@@ -53,7 +53,8 @@ app.Use(async (context, next) =>
 
 app.UseExceptionHandler();
 app.UseMiddleware<CorrelationIdMiddleware>();
-app.UseSerilogRequestLogging();
+app.UseWhen(context => !context.Request.Path.StartsWithSegments("/api/public/bookings/manage"),
+    branch => branch.UseSerilogRequestLogging());
 if (app.Environment.IsDevelopment())
 {
     app.UseHttpsRedirection();

@@ -85,15 +85,37 @@ public sealed class DoctorCompensationCost : TenantOwnedEntity
     private DoctorCompensationCost() { }
     public DoctorCompensationCost(Guid tenantId, Guid treatmentId, Guid doctorProfileId, decimal amount, string currency,
         string ruleSnapshot, DateTimeOffset occurredAt, DateTimeOffset createdAt, Guid? paymentId = null)
+        : this(tenantId, doctorProfileId, amount, currency, ruleSnapshot, occurredAt, createdAt)
     {
-        if (tenantId == Guid.Empty || treatmentId == Guid.Empty || doctorProfileId == Guid.Empty) throw new ArgumentException("Tenant, treatment and doctor are required.");
-        TenantId = tenantId; TreatmentId = treatmentId; DoctorProfileId = doctorProfileId; Amount = FinanceRules.Positive(amount, nameof(amount));
-        Currency = FinanceRules.Currency(currency); CompensationRuleSnapshot = FinanceRules.Required(ruleSnapshot, nameof(ruleSnapshot), 500);
+        if (treatmentId == Guid.Empty) throw new ArgumentException("Treatment is required.", nameof(treatmentId));
+        TreatmentId = treatmentId;
         PaymentId = paymentId;
+    }
+
+    private DoctorCompensationCost(Guid tenantId, Guid doctorProfileId, decimal amount, string currency,
+        string ruleSnapshot, DateTimeOffset occurredAt, DateTimeOffset createdAt)
+    {
+        if (tenantId == Guid.Empty || doctorProfileId == Guid.Empty) throw new ArgumentException("Tenant and doctor are required.");
+        TenantId = tenantId; DoctorProfileId = doctorProfileId; Amount = FinanceRules.Positive(amount, nameof(amount));
+        Currency = FinanceRules.Currency(currency); CompensationRuleSnapshot = FinanceRules.Required(ruleSnapshot, nameof(ruleSnapshot), 500);
         OccurredAt = occurredAt; CreatedAt = createdAt;
     }
+
+    public DoctorCompensationCost(Guid tenantId, Guid doctorProfileId, DateOnly workDate, decimal amount,
+        string currency, Guid ruleId, Guid approvedByUserId, DateTimeOffset occurredAt, DateTimeOffset approvedAt)
+        : this(tenantId, doctorProfileId, amount, currency, $"Rule={ruleId:D};ApprovedWorkDate={workDate:yyyy-MM-dd}",
+            occurredAt, approvedAt)
+    {
+        if (workDate == default || ruleId == Guid.Empty || approvedByUserId == Guid.Empty)
+            throw new ArgumentException("Work date, compensation rule and approver are required.");
+        WorkDate = workDate;
+        ApprovedByUserId = approvedByUserId;
+    }
+
     public Guid? PaymentId { get; private set; }
-    public Guid TreatmentId { get; private set; }
+    public Guid? TreatmentId { get; private set; }
+    public DateOnly? WorkDate { get; private set; }
+    public Guid? ApprovedByUserId { get; private set; }
     public Guid DoctorProfileId { get; private set; }
     public decimal Amount { get; private set; }
     public string Currency { get; private set; } = string.Empty;

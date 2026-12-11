@@ -8,4 +8,7 @@ public interface IClinicInvitationNotifier
         string token,
         DateTimeOffset expiresAt,
         CancellationToken cancellationToken);
+
+    Task SendBranchInvitationAsync(Guid invitationId, string email, string token, DateTimeOffset expiresAt,
+        CancellationToken cancellationToken) => SendAsync(invitationId, email, token, expiresAt, cancellationToken);
 }

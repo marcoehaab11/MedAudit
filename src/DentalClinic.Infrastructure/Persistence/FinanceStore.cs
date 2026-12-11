@@ -31,18 +31,31 @@ internal sealed class FinanceStore(ApplicationDbContext context, ISystemClock cl
                 g.Key.DoctorProfileId,
                 g.Key.Currency,
                 Total = g.Sum(x => x.Amount),
-                TreatmentCount = g.Select(x => x.TreatmentId).Distinct().Count(),
+                TreatmentCount = g.Where(x => x.TreatmentId != null).Select(x => x.TreatmentId).Distinct().Count(),
+                DailyPay = g.Sum(x => x.WorkDate.HasValue ? x.Amount : 0),
+                ApprovedDays = g.Count(x => x.WorkDate.HasValue),
             }).ToArrayAsync(token);
         var currency = await CurrencyAsync(token);
         var byDoctor = balances.ToLookup(x => x.DoctorProfileId);
         return ids.Distinct().ToDictionary(id => id, id =>
         {
             var rows = byDoctor[id].OrderBy(x => x.Currency)
-                .Select(x => new DoctorDuesCurrency(x.Currency, x.Total, x.TreatmentCount)).ToArray();
-            return new DoctorDues(rows.FirstOrDefault(x => x.Currency == currency)?.Total ?? 0,
-                currency, rows.Sum(x => x.TreatmentCount), rows);
+                .Select(x => new DoctorDuesCurrency(x.Currency, x.Total, x.TreatmentCount, x.Total - x.DailyPay,
+                    x.DailyPay, x.ApprovedDays)).ToArray();
+            var local = rows.FirstOrDefault(x => x.Currency == currency);
+            return new DoctorDues(local?.Total ?? 0, currency, rows.Sum(x => x.TreatmentCount), rows,
+                local?.Commission ?? 0, local?.DailyPay ?? 0, rows.Sum(x => x.ApprovedDays));
         });
     }
+
+    public async Task<IReadOnlyCollection<ApprovedDoctorWorkDay>> ApprovedWorkDaysAsync(Guid doctorId, CancellationToken token) =>
+        await context.DoctorCompensationCosts.AsNoTracking()
+            .Where(x => x.DoctorProfileId == doctorId && x.WorkDate.HasValue)
+            .OrderByDescending(x => x.WorkDate).Take(30)
+            .Select(x => new ApprovedDoctorWorkDay(x.WorkDate!.Value, x.Amount, x.Currency)).ToListAsync(token);
+
+    public Task<bool> WorkDayApprovedAsync(Guid doctorId, DateOnly workDate, CancellationToken token) =>
+        context.DoctorCompensationCosts.AnyAsync(x => x.DoctorProfileId == doctorId && x.WorkDate == workDate, token);
 
     public async Task<IReadOnlyCollection<BillingQueueItem>> BillingQueueAsync(CancellationToken token)
     {

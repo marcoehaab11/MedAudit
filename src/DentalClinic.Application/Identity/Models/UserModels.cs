@@ -55,7 +55,8 @@ public sealed record InvitationPreview(
     string? Email,
     string? Role,
     DateTimeOffset? ExpiresAt,
-    bool UsesExistingAccount = false);
+    bool UsesExistingAccount = false,
+    Guid? TenantId = null);
 
 public sealed record LoginResult(
     DateTimeOffset ExpiresAt,

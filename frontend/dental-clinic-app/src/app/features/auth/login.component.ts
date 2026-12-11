@@ -1,6 +1,6 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { LocalizationService } from '../../core/localization.service';
 
@@ -259,10 +259,13 @@ export class LoginComponent {
   readonly i18n = inject(LocalizationService);
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly requestedBranch = inject(ActivatedRoute).snapshot.queryParamMap.get('branch');
+  private readonly preferredTenantId = this.requestedBranch && /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(this.requestedBranch)
+    ? this.requestedBranch : undefined;
   readonly loading = signal(false);
   readonly error = signal('');
   readonly showPassword = signal(false);
-  readonly showSignIn = signal(false);
+  readonly showSignIn = signal(!!this.preferredTenantId);
   readonly registrationUrl = `${location.protocol}//${location.host.replace(/^app\./, '')}/register`;
 
   readonly form = inject(FormBuilder).nonNullable.group({
@@ -282,7 +285,7 @@ export class LoginComponent {
     }
     this.loading.set(true);
     this.error.set('');
-    this.auth.login(this.form.controls.email.value, this.form.controls.password.value).subscribe({
+    this.auth.login(this.form.controls.email.value, this.form.controls.password.value, this.preferredTenantId).subscribe({
       next: () => void this.router.navigate(['/dashboard']),
       error: (error) => {
         this.loading.set(false);

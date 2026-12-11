@@ -241,7 +241,7 @@ export class PublicBookingComponent implements OnInit {
     this.submitting.set(true);
     this.error.set(null);
 
-    const idempotencyKey = `pub-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
+    const idempotencyKey = `pub-${crypto.randomUUID()}`;
 
     const payload: PublicBookingRequest = {
       clinicSlug: this.clinicSlug(),

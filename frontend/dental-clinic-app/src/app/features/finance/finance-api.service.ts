@@ -17,7 +17,15 @@ export interface DailyAmount {
   date: string;
   amount: number;
 }
-export interface DoctorDues { total: number; currency: string; treatmentCount: number; byCurrency?: { currency: string; total: number; treatmentCount: number }[] }
+export interface DoctorDuesAmount {
+  currency: string;
+  total: number;
+  treatmentCount: number;
+  commission?: number;
+  dailyPay?: number;
+  approvedDays?: number;
+}
+export interface DoctorDues extends DoctorDuesAmount { byCurrency?: DoctorDuesAmount[] }
 export interface BillingQueueItem { revenueId: string; patientId: string; patientName: string; patientNumber?: string; treatmentName: string; outstanding: number; currency: string; appointmentId?: string; occurredAt: string }
 export interface FinanceSummary {
   revenue: number;

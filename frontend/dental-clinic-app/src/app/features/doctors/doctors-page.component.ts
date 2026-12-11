@@ -108,6 +108,16 @@ import { money } from '../finance/finance-ui';
               </dd>
             </div>
             <div><dt>{{ t('Treatments with commission recorded', 'علاجات مسجّل لها مستحقات') }}</dt><dd>{{ record.dues.treatmentCount }}</dd></div>
+            @for (amount of dueAmounts(record.dues); track amount.currency) {
+              <div><dt>{{ t('Recorded commission', 'العمولة المسجلة') }}</dt>
+                <dd><bdi>{{ formatMoney(amount.commission ?? amount.total, amount.currency) }}</bdi></dd></div>
+              <div><dt>{{ t('Pay for approved work days', 'مستحقات الأيام المعتمدة') }} ({{ amount.approvedDays ?? 0 }})</dt>
+                <dd><bdi>{{ formatMoney(amount.dailyPay ?? 0, amount.currency) }}</bdi></dd></div>
+            }
+            @if (record.dailyRate != null) {
+              <div><dt>{{ t('Current daily rate', 'قيمة اليومية الحالية') }}</dt>
+                <dd><bdi>{{ formatMoney(record.dailyRate, record.dues.currency) }}</bdi></dd></div>
+            }
             @if (record.percentage != null) {
               <div><dt>{{ t('Current commission', 'العمولة الحالية') }}</dt><dd><bdi>{{ record.percentage }}%</bdi></dd></div>
               <div><dt>{{ t('Commission basis', 'طريقة حساب العمولة') }}</dt>

@@ -108,6 +108,7 @@ internal static class DoctorDirectoryEndpoints
             Dues = dues,
             Percentage = rule?.Percentage,
             CommissionBasis = rule is { Percentage: not null } ? (int?)rule.CommissionBasis : null,
+            DailyRate = rule?.Type == DentalClinic.Domain.Doctors.CompensationType.DailyRateAndPercentage ? rule.FixedAmount : null,
         });
     }
 

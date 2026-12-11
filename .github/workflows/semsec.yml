@@ -1,0 +1,54 @@
+name: SemSec security
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  semsec:
+    name: SemSec scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SEMSEC_REVISION: 521800cb452e84070ddb4b24ebb9f7d99867c091
+      SEMGREP_IMAGE: semgrep/semgrep@sha256:6b9720fe4840fd9469f9189ce61a8cfa5ff6200c786e7ef5a822c3ec58f880c8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Scan the committed source with pinned SemSec rules
+        shell: bash
+        run: |
+          umask 077
+          workspace="$(mktemp -d)"
+          trap 'rm -rf -- "$workspace"' EXIT
+          mkdir "$workspace/source" "$workspace/rules"
+          git archive HEAD | tar -x -C "$workspace/source"
+          git -C "$workspace" init --quiet upstream
+          git -C "$workspace/upstream" fetch --quiet --depth=1 https://github.com/RobustaStudio/semsec.git "$SEMSEC_REVISION"
+          git -C "$workspace/upstream" checkout --quiet --detach FETCH_HEAD
+          test "$(git -C "$workspace/upstream" rev-parse HEAD)" = "$SEMSEC_REVISION"
+          # The upstream repository also includes GitHub workflow YAML; only its root rule files are configs.
+          for rule in "$workspace/upstream/"*.yaml; do
+            case "${rule##*/}" in
+              orm-security.yaml) continue ;; # Prisma, Drizzle and Mongoose are absent from Planora.
+            esac
+            cp "$rule" "$workspace/rules/"
+          done
+          cp .github/security/javascript-dynamic-code.yml "$workspace/rules/"
+          docker pull "$SEMGREP_IMAGE"
+
+          scan_status=0
+          docker run --rm --network none --read-only --tmpfs /tmp -e HOME=/tmp \
+            --mount "type=bind,source=$workspace/rules,target=/rules,readonly" \
+            --mount "type=bind,source=$workspace/source,target=/input,readonly" \
+            "$SEMGREP_IMAGE" semgrep scan --strict --metrics=off --disable-version-check \
+            --error --no-git-ignore --no-rewrite-rule-ids --jobs 2 --timeout 15 \
+            --exclude-rule robusta-vibe-eval-usage --exclude-rule robusta-js-crypto-math-random-token \
+            --json --config /rules /input \
+            >"$workspace/report.json" 2>"$workspace/scanner.log" || scan_status=$?
+
+          python3 .github/security/report-semsec.py "$workspace/report.json" "$scan_status" "$workspace/source"

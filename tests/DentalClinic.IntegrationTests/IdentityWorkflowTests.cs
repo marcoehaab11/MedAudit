@@ -10,6 +10,7 @@ using DentalClinic.Domain.Tenancy;
 using DentalClinic.Infrastructure;
 using DentalClinic.Infrastructure.Persistence;
 using DentalClinic.Infrastructure.Services;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -85,11 +86,11 @@ public sealed class IdentityWorkflowTests(PlatformPostgresFixture fixture)
     [Fact]
     public async Task SharedStaffAccountGetsRolesAndPermissionsFromSelectedClinic()
     {
-        await using var test = await CreateContextAsync();
-        var first = await CreateClinicAsync(test, "staff-first", "owner@staff-first.example");
-        var second = await CreateClinicAsync(test, "staff-second", "owner@staff-second.example");
-        await AcceptAsync(test, "owner@staff-first.example");
-        await AcceptAsync(test, "owner@staff-second.example");
+        await using var test = await CreateContextAsync(useBranchMail: true);
+        const string password = "A-strong-password-123!";
+        const string email = "shared@staff-multi.example";
+        var first = await CreateClinicAsync(test, "staff-first", "owner@staff-first.example", password);
+        var second = await CreateClinicAsync(test, "staff-second", "owner@staff-second.example", password);
 
         async Task<Guid> InviteAsync(CreateClinicResult clinic, string roleName)
         {
@@ -99,20 +100,48 @@ public sealed class IdentityWorkflowTests(PlatformPostgresFixture fixture)
             var service = scope.ServiceProvider.GetRequiredService<IUserManagementService>();
             var role = (await service.GetRolesAsync(CancellationToken.None)).Single(x => x.Name == roleName);
             return await service.InviteUserAsync(new InviteUserCommand(
-                "Shared staff", "shared@staff-multi.example", null, [role.Id]), CancellationToken.None);
+                "Shared staff", email, null, [role.Id], ExistingAccountOnly: true), CancellationToken.None);
         }
 
-        var firstMembership = await InviteAsync(first, SystemRoleDefinitions.Receptionist);
-        await AcceptAsync(test, "shared@staff-multi.example");
+        await Assert.ThrowsAsync<FluentValidation.ValidationException>(() => InviteAsync(first, SystemRoleDefinitions.Receptionist));
+        Guid firstMembership;
+        await using (var creationScope = test.Provider.CreateAsyncScope())
+        {
+            var users = creationScope.ServiceProvider.GetRequiredService<IUserManagementService>();
+            var role = (await users.GetRolesAsync(CancellationToken.None)).Single(x => x.Name == SystemRoleDefinitions.Receptionist);
+            firstMembership = await users.CreateUserAsync(new("Shared staff", email, password, null, [role.Id]), CancellationToken.None);
+        }
         var secondMembership = await InviteAsync(second, SystemRoleDefinitions.Doctor);
-        await AcceptAsync(test, "shared@staff-multi.example");
+        await Assert.ThrowsAsync<FluentValidation.ValidationException>(() => InviteAsync(second, SystemRoleDefinitions.Doctor));
+        string token;
+        await using (var db = CreateDbContext(test.ConnectionString))
+        {
+            var message = await db.PlatformEmails.SingleAsync(x => x.Destination == email);
+            Assert.Equal("BranchInvitation", message.Kind);
+            var protector = test.Provider.GetRequiredService<IDataProtectionProvider>().CreateProtector("Planora.PlatformMail.v1");
+            var body = protector.Unprotect(message.ProtectedBody);
+            const string urlPrefix = "https://app.example.test/accept-invitation?token=";
+            Assert.Contains(urlPrefix, body);
+            token = Uri.UnescapeDataString(body.Split(urlPrefix, StringSplitOptions.None)[1].Split('"')[0]);
+            Assert.Equal(1, await db.Users.CountAsync(x => x.Email == email));
+        }
+        test.Tenant.Clear(); test.User.UserId = null;
+        await using (var acceptanceScope = test.Provider.CreateAsyncScope())
+        {
+            var invitations = acceptanceScope.ServiceProvider.GetRequiredService<IInvitationService>();
+            var preview = await invitations.InspectAsync(token, CancellationToken.None);
+            Assert.Equal(second.TenantId, preview.TenantId);
+            Assert.True(preview.UsesExistingAccount);
+            Assert.True(await invitations.AcceptAsync(new(token, password, password), CancellationToken.None));
+        }
 
         await using var authScope = test.Provider.CreateAsyncScope();
         var auth = authScope.ServiceProvider.GetRequiredService<IAuthenticationService>();
-        var firstSession = await auth.SwitchClinicAsync(first.TenantId, firstMembership, first.TenantId, CancellationToken.None);
-        var secondSession = await auth.SwitchClinicAsync(first.TenantId, firstMembership, second.TenantId, CancellationToken.None);
+        var firstSession = await auth.LoginAsync(new(email, password, first.TenantId), CancellationToken.None);
+        var secondSession = await auth.LoginAsync(new(email, password, second.TenantId), CancellationToken.None);
         Assert.NotNull(firstSession);
         Assert.NotNull(secondSession);
+        Assert.Equal(firstMembership, firstSession.UserId);
         Assert.Equal(secondMembership, secondSession.UserId);
         Assert.Contains(SystemRoleDefinitions.Receptionist, firstSession.Roles);
         Assert.DoesNotContain(SystemRoleDefinitions.Doctor, firstSession.Roles);
@@ -300,7 +329,7 @@ public sealed class IdentityWorkflowTests(PlatformPostgresFixture fixture)
                 .SearchAsync(clinic.TenantId, new UserSearchQuery(), CancellationToken.None));
     }
 
-    private async Task<TestContext> CreateContextAsync()
+    private async Task<TestContext> CreateContextAsync(bool useBranchMail = false)
     {
         var builder = new NpgsqlConnectionStringBuilder(fixture.Postgres.GetConnectionString())
         {
@@ -315,27 +344,34 @@ public sealed class IdentityWorkflowTests(PlatformPostgresFixture fixture)
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["ConnectionStrings:Postgres"] = connectionString,
-            ["ConnectionStrings:Redis"] = "localhost:6379,abortConnect=false"
+            ["ConnectionStrings:Redis"] = "localhost:6379,abortConnect=false",
+            ["Onboarding:ClinicAppUrl"] = "https://app.example.test"
         }).Build();
         var services = new ServiceCollection();
+        services.AddSingleton<IConfiguration>(configuration);
         services.AddLogging(); services.AddApplication(); services.AddInfrastructure(configuration);
         services.RemoveAll<IPlatformAccessContext>(); services.RemoveAll<ISystemClock>();
-        services.RemoveAll<IClinicInvitationNotifier>(); services.RemoveAll<ICurrentTenant>();
+        if (!useBranchMail)
+        {
+            services.RemoveAll<IClinicInvitationNotifier>();
+            services.AddSingleton<IClinicInvitationNotifier>(notifier);
+        }
+        services.RemoveAll<ICurrentTenant>();
         services.RemoveAll<ICurrentUser>();
         var platformAccess = new PlatformAccess();
         services.AddSingleton<IPlatformAccessContext>(platformAccess);
-        services.AddSingleton<ISystemClock>(new FixedClock()); services.AddSingleton<IClinicInvitationNotifier>(notifier);
+        services.AddSingleton<ISystemClock>(new FixedClock());
         services.AddSingleton<ICurrentTenant>(tenant); services.AddSingleton<ICurrentUser>(user);
         services.AddSingleton<IAccessTokenIssuer, FakeTokenIssuer>();
         return new TestContext(services.BuildServiceProvider(), tenant, user, platformAccess, notifier, connectionString);
     }
 
-    private static async Task<CreateClinicResult> CreateClinicAsync(TestContext test, string slug, string email)
+    private static async Task<CreateClinicResult> CreateClinicAsync(TestContext test, string slug, string email, string? password = null)
     {
         test.Tenant.Clear(); test.User.UserId = null;
         await using var scope = test.Provider.CreateAsyncScope();
         return await scope.ServiceProvider.GetRequiredService<IClinicManagementService>().CreateAsync(new CreateClinicCommand(
-            $"Clinic {slug}", slug, "+20 1000", $"hello@{slug}.example", "1 Main Street", "Cairo", "Egypt", "Africa/Cairo", "EGP", email, null), CancellationToken.None);
+            $"Clinic {slug}", slug, "+20 1000", $"hello@{slug}.example", "1 Main Street", "Cairo", "Egypt", "Africa/Cairo", "EGP", email, password), CancellationToken.None);
     }
 
     private static async Task AcceptAsync(TestContext test, string email)

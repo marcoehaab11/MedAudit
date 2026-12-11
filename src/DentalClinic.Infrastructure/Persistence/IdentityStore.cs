@@ -20,6 +20,7 @@ internal sealed class IdentityStore(
         UserSearchQuery query,
         CancellationToken cancellationToken)
     {
+        using var databaseAccess = context.Access.Authentication();
         var users = context.ClinicUsers.AsNoTracking();
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
@@ -105,6 +106,7 @@ internal sealed class IdentityStore(
 
     public async Task<UserDetails?> GetUserAsync(Guid userId, CancellationToken cancellationToken)
     {
+        using var databaseAccess = context.Access.Authentication();
         var row = await context.ClinicUsers.AsNoTracking()
             .Where(x => x.Id == userId)
             .Select(x => new
@@ -137,13 +139,19 @@ internal sealed class IdentityStore(
     public Task<ClinicUser?> FindUserAsync(Guid userId, CancellationToken cancellationToken) =>
         context.ClinicUsers.SingleOrDefaultAsync(x => x.Id == userId, cancellationToken);
 
-    public Task<bool> EmailExistsAsync(string normalizedEmail, CancellationToken cancellationToken) =>
-        context.Users.IgnoreQueryFilters().AnyAsync(
+    public async Task<bool> EmailExistsAsync(string normalizedEmail, CancellationToken cancellationToken)
+    {
+        using var databaseAccess = context.Access.Authentication();
+        return await context.Users.IgnoreQueryFilters().AnyAsync(
             x => x.NormalizedEmail == normalizedEmail, cancellationToken);
+    }
 
-    public Task<bool> ClinicEmailExistsAsync(string normalizedEmail, CancellationToken cancellationToken) =>
-        context.ClinicUsers.AnyAsync(member => context.Users.IgnoreQueryFilters().Any(identity =>
+    public async Task<bool> ClinicEmailExistsAsync(string normalizedEmail, CancellationToken cancellationToken)
+    {
+        using var databaseAccess = context.Access.Authentication();
+        return await context.ClinicUsers.AnyAsync(member => context.Users.Any(identity =>
             identity.Id == member.IdentityUserId && identity.NormalizedEmail == normalizedEmail), cancellationToken);
+    }
 
     public async Task<IReadOnlyCollection<TenantRole>> GetRolesAsync(CancellationToken cancellationToken) =>
         await context.TenantRoles.AsNoTracking().OrderBy(x => x.Name).ToListAsync(cancellationToken);

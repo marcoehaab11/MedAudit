@@ -26,3 +26,5 @@ Thumbs.db
 # Test output
 TestResults/
 coverage/
+/tmp/kvm2-load/
+/tmp/planora-hardening/

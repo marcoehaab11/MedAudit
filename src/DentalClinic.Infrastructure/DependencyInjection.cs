@@ -102,7 +102,7 @@ public static class DependencyInjection
         services.AddScoped<DatabaseSecurityContext>();
         services.AddScoped<DatabaseSecurityInterceptor>();
         services.AddDbContext<ApplicationDbContext>((provider, options) =>
-            options.UseNpgsql(postgres, npgsql =>
+            options.UseNpgsql(provider.GetRequiredService<NpgsqlDataSource>(), npgsql =>
                 npgsql.MigrationsAssembly(typeof(ApplicationDbContext).Assembly.FullName))
             .AddInterceptors(provider.GetRequiredService<DatabaseSecurityInterceptor>())
             .ConfigureWarnings(w => w.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.RelationalEventId.PendingModelChangesWarning)));
@@ -121,7 +121,7 @@ public static class DependencyInjection
             .AddSignInManager()
             .AddDefaultTokenProviders();
 
-        services.AddSingleton(NpgsqlDataSource.Create(postgres));
+        services.AddSingleton(_ => NpgsqlDataSource.Create(postgres));
         services.AddSingleton<IConnectionMultiplexer>(_ => ConnectionMultiplexer.Connect(redis));
         services.AddStackExchangeRedisCache(options => options.Configuration = redis);
 

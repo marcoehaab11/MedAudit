@@ -33,7 +33,8 @@ internal sealed class InvitationService(
             status == AdminInvitationStatus.Pending ? account.Invitation.Email : null,
             status == AdminInvitationStatus.Pending ? account.Invitation.Role : null,
             status == AdminInvitationStatus.Pending ? account.Invitation.ExpiresAt : null,
-            account.HasPassword);
+            account.HasPassword,
+            status == AdminInvitationStatus.Pending ? account.Invitation.TenantId : null);
     }
 
     private static InvitationPreviewState Map(AdminInvitationStatus status) => status switch

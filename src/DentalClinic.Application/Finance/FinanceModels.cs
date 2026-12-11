@@ -70,8 +70,11 @@ public sealed record FinanceDoctorRule(Guid Id, CompensationType Type, decimal? 
     DateOnly EffectiveFrom, DateOnly? EffectiveTo, CommissionBasis CommissionBasis = CommissionBasis.TreatmentValue);
 public sealed record CompensationResult(decimal Amount, decimal? Percentage, string Snapshot);
 
-public sealed record DoctorDuesCurrency(string Currency, decimal Total, int TreatmentCount);
-public sealed record DoctorDues(decimal Total, string Currency, int TreatmentCount, IReadOnlyCollection<DoctorDuesCurrency>? ByCurrency = null);
+public sealed record DoctorDuesCurrency(string Currency, decimal Total, int TreatmentCount,
+    decimal Commission = 0, decimal DailyPay = 0, int ApprovedDays = 0);
+public sealed record DoctorDues(decimal Total, string Currency, int TreatmentCount, IReadOnlyCollection<DoctorDuesCurrency>? ByCurrency = null,
+    decimal Commission = 0, decimal DailyPay = 0, int ApprovedDays = 0);
+public sealed record ApprovedDoctorWorkDay(DateOnly WorkDate, decimal DailyRate, string Currency);
 public sealed record BillingQueueItem(Guid RevenueId, Guid PatientId, string PatientName, string TreatmentName,
     decimal Outstanding, string Currency, Guid? AppointmentId, DateTimeOffset OccurredAt, string? PatientNumber = null);
 

@@ -1,3 +1,4 @@
+using DentalClinic.Application.Finance;
 using DentalClinic.Application.Tenants.Models;
 
 namespace DentalClinic.Application.Doctors;
@@ -24,6 +25,8 @@ public interface IDoctorScheduleService
 }
 public interface IDoctorCompensationService
 {
+    Task<IReadOnlyCollection<ApprovedDoctorWorkDay>?> GetApprovedWorkDaysAsync(Guid doctorProfileId, CancellationToken token);
+    Task<bool?> ApproveWorkDayAsync(Guid doctorProfileId, DateOnly workDate, CancellationToken token);
     Task<IReadOnlyCollection<DoctorCompensationModel>?> GetHistoryAsync(Guid doctorProfileId, CancellationToken cancellationToken);
     Task<Guid?> CreateAsync(CreateDoctorCompensationCommand command, CancellationToken cancellationToken);
     Task<Guid?> UpdateAsync(UpdateDoctorCompensationCommand command, CancellationToken cancellationToken);

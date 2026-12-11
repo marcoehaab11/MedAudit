@@ -22,6 +22,12 @@ export interface DoctorFinancialDetails {
   dues: DoctorDues;
   percentage?: number;
   commissionBasis?: number;
+  dailyRate?: number;
+}
+export interface ApprovedDoctorWorkDay {
+  workDate: string;
+  dailyRate: number;
+  currency: string;
 }
 export interface DoctorProfileInput {
   clinicUserId?: string;
@@ -181,6 +187,12 @@ export class DoctorApiService {
   }
   compensation(id: string) {
     return this.http.get<Compensation[]>(`/api/doctors/${id}/compensation`);
+  }
+  approvedWorkDays(id: string) {
+    return this.http.get<ApprovedDoctorWorkDay[]>(`/api/doctors/${id}/compensation/work-days`);
+  }
+  approveWorkDay(id: string, workDate: string) {
+    return this.http.put<void>(`/api/doctors/${id}/compensation/work-days/${encodeURIComponent(workDate)}`, {});
   }
   createCompensation(id: string, value: Omit<Compensation, 'id' | 'createdAt' | 'updatedAt'>) {
     return this.http.post<{ id: string }>(`/api/doctors/${id}/compensation`, value);

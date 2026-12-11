@@ -10,6 +10,7 @@ interface InvitationPreview {
   role?: string;
   expiresAt?: string;
   usesExistingAccount?: boolean;
+  tenantId?: string;
 }
 
 @Component({
@@ -63,7 +64,7 @@ interface InvitationPreview {
                   }}
                 </span>
               </div>
-              <a class="primary submit-btn" routerLink="/login">{{ text('Continue to login', 'المتابعة لتسجيل الدخول') }}</a>
+              <a class="primary submit-btn" routerLink="/login" [queryParams]="{ branch: preview()?.tenantId }">{{ text('Continue to login', 'المتابعة لتسجيل الدخول') }}</a>
             } @else if (preview()?.status === 1) {
               <div class="invitation-summary-badge">
                 <div class="user-avatar">
@@ -195,7 +196,7 @@ export class AcceptInvitationComponent {
       .subscribe({
         next: () => {
           this.success.set(true);
-          setTimeout(() => void this.router.navigate(['/login']), 1500);
+          setTimeout(() => void this.router.navigate(['/login'], { queryParams: { branch: this.preview()?.tenantId } }), 1500);
         },
         error: () => {
           this.submitting.set(false);

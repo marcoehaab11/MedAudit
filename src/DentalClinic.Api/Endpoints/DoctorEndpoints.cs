@@ -4,6 +4,8 @@ using DentalClinic.Application.Tenants.Models;
 using DentalClinic.Contracts.Doctors;
 using DentalClinic.Domain.Doctors;
 using DentalClinic.Infrastructure.Identity;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace DentalClinic.Api.Endpoints;
 
@@ -32,6 +34,10 @@ internal static class DoctorEndpoints
         doctors.MapPost("/{id:guid}/compensation", CreateCompensationAsync)
             .RequireAuthorization(Permissions.DoctorsManageCompensation);
         doctors.MapPost("/{id:guid}/compensation/change", UpdateCompensationAsync)
+            .RequireAuthorization(Permissions.DoctorsManageCompensation);
+        doctors.MapGet("/{id:guid}/compensation/work-days", GetWorkDaysAsync)
+            .RequireAuthorization(Permissions.DoctorsManageCompensation);
+        doctors.MapPut("/{id:guid}/compensation/work-days/{workDate}", ApproveWorkDayAsync)
             .RequireAuthorization(Permissions.DoctorsManageCompensation);
         return endpoints;
     }
@@ -93,4 +99,20 @@ internal static class DoctorEndpoints
         new(x.Specialization, x.LicenseNumber, x.Bio, x.ConsultationDurationMinutes, x.DisplayName, x.Phone);
     private static DoctorCompensationInput ToInput(DoctorCompensationRequest x) =>
         new((CompensationType)x.CompensationType, x.FixedAmount, x.Percentage, x.EffectiveFrom, x.EffectiveTo, (CommissionBasis)x.CommissionBasis);
+
+    private static async Task<IResult> GetWorkDaysAsync(Guid id, IDoctorCompensationService service, CancellationToken token) =>
+        await service.GetApprovedWorkDaysAsync(id, token) is { } days ? Results.Ok(days) : Results.NotFound();
+
+    private static async Task<IResult> ApproveWorkDayAsync(Guid id, DateOnly workDate, IDoctorCompensationService service, CancellationToken token)
+    {
+        try
+        {
+            return await service.ApproveWorkDayAsync(id, workDate, token) is null ? Results.NotFound() : Results.NoContent();
+        }
+        catch (DbUpdateException error) when (error.InnerException is PostgresException
+               { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "IX_doctor_costs_approved_work_day" })
+        {
+            return Results.NoContent();
+        }
+    }
 }

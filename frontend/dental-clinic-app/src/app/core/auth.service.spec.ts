@@ -9,7 +9,9 @@ describe('server verified authentication', () => {
   beforeEach(() => TestBed.configureTestingModule({ providers: [provideHttpClient(withInterceptors([authInterceptor])), provideHttpClientTesting()] }));
   afterEach(() => { TestBed.inject(HttpTestingController).verify(); localStorage.clear(); });
   it('ignores browser supplied identity, role and token and loads the server session', () => {
-    localStorage.setItem('access_token', 'forged'); localStorage.setItem('user_id', 'someone-else'); localStorage.setItem('roles', '["PlatformAdmin"]');
+    // A fake token verifies that the application ignores legacy browser storage.
+    localStorage.setItem('access_token', 'forged'); // nosemgrep: robusta-vibe-localstorage-token
+    localStorage.setItem('user_id', 'someone-else'); localStorage.setItem('roles', '["PlatformAdmin"]');
     const auth = TestBed.inject(AuthService); const http = TestBed.inject(HttpTestingController);
     expect(auth.authenticated()).toBe(false); expect(auth.userId()).toBe(''); expect(auth.roles()).toEqual([]);
     auth.restoreSession().subscribe();

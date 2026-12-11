@@ -332,15 +332,23 @@ public sealed partial class RowLevelSecurityTests(RowSecurityDatabase database) 
     }
 
     [Fact]
-    public async Task All92TablesAreForcedAndRuntimeCannotOwnOrBypassThem()
+    public async Task ApplicationTablesAreForcedAndRuntimeCannotOwnOrBypassThem()
     {
         await DatabaseSecurityBootstrap.VerifyRuntimeAsync(database.Services);
         await using var connection = new NpgsqlConnection(database.OwnerConnection);
         await connection.OpenAsync();
-        await using var command = new NpgsqlCommand("SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind='r' AND c.relrowsecurity AND c.relforcerowsecurity", connection);
-        Assert.Equal(92L, await command.ExecuteScalarAsync());
-        command.CommandText = "SELECT count(*) FROM pg_policies WHERE schemaname='public'";
-        Assert.Equal(378L, await command.ExecuteScalarAsync());
+        await using var command = new NpgsqlCommand("""
+            SELECT c.relname::text
+            FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relname <> '__EFMigrationsHistory'
+                AND (NOT c.relrowsecurity OR NOT c.relforcerowsecurity OR
+                    NOT EXISTS (SELECT 1 FROM pg_policy p WHERE p.polrelid = c.oid))
+            ORDER BY c.relname
+            """, connection);
+        await using var reader = await command.ExecuteReaderAsync();
+        var unprotectedTables = new List<string>();
+        while (await reader.ReadAsync()) unprotectedTables.Add(reader.GetString(0));
+        Assert.Empty(unprotectedTables);
     }
 
     [Fact]

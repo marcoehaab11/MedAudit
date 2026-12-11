@@ -5,7 +5,9 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { LocalizationService } from '../../core/localization.service';
 import { DateInputComponent } from '../../shared/date-input/date-input.component';
+import { money } from '../finance/finance-ui';
 import {
+  ApprovedDoctorWorkDay,
   Compensation,
   DoctorApiService,
   DoctorDetails,
@@ -355,10 +357,13 @@ type Tab = 'profile' | 'account' | 'schedule' | 'compensation';
                         <option [ngValue]="1">{{ t('Fixed salary', 'راتب ثابت') }}</option>
                         <option [ngValue]="2">{{ t('Percentage', 'نسبة') }}</option>
                         <option [ngValue]="3">{{ t('Fixed + percentage', 'ثابت + نسبة') }}</option>
+                        <option [ngValue]="4">{{ t('Daily rate + commission', 'يومية + نسبة') }}</option>
                       </select></label
                     ><label
-                      >{{ t('Fixed amount', 'المبلغ الثابت')
-                      }}<input type="number" min="0" formControlName="fixedAmount" /></label
+                      >{{ compForm.controls.compensationType.value === 4
+                        ? t('Daily rate (optional)', 'قيمة اليومية (اختياري)')
+                        : t('Fixed amount', 'المبلغ الثابت')
+                      }}<input type="number" min="0" step="0.01" formControlName="fixedAmount" /></label
                     ><label
                       >{{ t('Percentage', 'النسبة')
                       }}<input
@@ -397,6 +402,28 @@ type Tab = 'profile' | 'account' | 'schedule' | 'compensation';
                     </button>
                   </form>
                 </section>
+                <section class="panel form-panel">
+                  <h2>{{ t('Approve work days', 'اعتماد أيام العمل') }}</h2>
+                  <p>{{ t('Approve each day the doctor worked to record the daily rate in effect for that date.',
+                    'اعتمد كل يوم عمل فعلي لتسجيل قيمة اليومية السارية في ذلك التاريخ.') }}</p>
+                  <form class="form" (ngSubmit)="approveWorkDay()">
+                    <app-date-input [label]="t('Work date', 'تاريخ العمل')" name="workDate"
+                      [ngModel]="workDate()" (ngModelChange)="workDate.set($event)" />
+                    <button type="submit" class="primary" [disabled]="!workDate() || savingWorkDay()">
+                      {{ savingWorkDay() ? t('Saving…', 'جارٍ الحفظ…') : t('Approve day', 'اعتماد اليوم') }}
+                    </button>
+                  </form>
+                  @if (workDayError()) { <p role="alert">{{ workDayError() }}</p> }
+                  @if (workDaysLoading()) { <p role="status">{{ t('Loading…', 'جارٍ التحميل…') }}</p> }
+                  @if (workDays().length) {
+                    <h3>{{ t('Recent approved days', 'آخر أيام العمل المعتمدة') }}</h3>
+                    <ul>
+                      @for (day of workDays(); track day.workDate) {
+                        <li><bdi>{{ day.workDate }}</bdi> · <bdi>{{ formatMoney(day.dailyRate, day.currency) }}</bdi></li>
+                      }
+                    </ul>
+                  }
+                </section>
               </div>
             }
           }
@@ -425,6 +452,11 @@ export class DoctorDetailsComponent implements OnInit {
   readonly tab = signal<Tab>('profile');
   readonly periods = signal<SchedulePeriod[]>([]);
   readonly compensations = signal<Compensation[]>([]);
+  readonly workDate = signal('');
+  readonly workDays = signal<ApprovedDoctorWorkDay[]>([]);
+  readonly workDayError = signal('');
+  readonly savingWorkDay = signal(false);
+  readonly workDaysLoading = signal(false);
   readonly scheduleLoading = signal(true);
   readonly tabs: { id: Tab; en: string; ar: string }[] = [
     { id: 'profile', en: 'Profile', ar: 'الملف' },
@@ -457,7 +489,10 @@ export class DoctorDetailsComponent implements OnInit {
         this.professionalForm.reset({ specialty: d.specialization });
         this.loading.set(false);
         this.loadSchedule();
-        if (d.canManageCompensation) this.loadCompensation();
+        if (d.canManageCompensation) {
+          this.loadCompensation();
+          this.loadWorkDays();
+        }
       },
       error: () => {
         this.error.set(
@@ -498,6 +533,38 @@ export class DoctorDetailsComponent implements OnInit {
         );
       },
     });
+  }
+  loadWorkDays() {
+    this.workDaysLoading.set(true);
+    this.api.approvedWorkDays(this.id).subscribe({
+      next: days => { this.workDays.set(days); this.workDaysLoading.set(false); },
+      error: () => {
+        this.workDaysLoading.set(false);
+        this.workDayError.set(this.t('Could not load approved work days.', 'تعذر تحميل أيام العمل المعتمدة.'));
+      },
+    });
+  }
+  approveWorkDay() {
+    const date = this.workDate();
+    if (!date || this.savingWorkDay()) return;
+    this.savingWorkDay.set(true);
+    this.workDayError.set('');
+    this.api.approveWorkDay(this.id, date).subscribe({
+      next: () => {
+        this.savingWorkDay.set(false);
+        this.workDate.set('');
+        this.success.set(this.t('Work day approved.', 'تم اعتماد يوم العمل.'));
+        this.loadWorkDays();
+      },
+      error: err => {
+        this.savingWorkDay.set(false);
+        this.workDayError.set(err.error?.errors?.workDate?.[0] ?? err.error?.detail ??
+          this.t('Could not approve the work day.', 'تعذر اعتماد يوم العمل.'));
+      },
+    });
+  }
+  formatMoney(amount: number, currency: string) {
+    return money(amount, currency, this.i18n.language());
   }
   setActive(active: boolean) {
     if (
@@ -633,7 +700,7 @@ export class DoctorDetailsComponent implements OnInit {
     this.operationError.set('');
     const x = this.compForm.getRawValue();
     const value = {
-      compensationType: x.compensationType,
+      compensationType: x.compensationType === 4 && !x.fixedAmount ? 2 : x.compensationType,
       commissionBasis: x.commissionBasis,
       fixedAmount: x.fixedAmount || undefined,
       percentage: x.percentage || undefined,
@@ -681,6 +748,7 @@ export class DoctorDetailsComponent implements OnInit {
         : this.t('Archived', 'مؤرشف');
   }
   compType(x: number) {
+    if (x === 4) return this.t('Daily rate + commission', 'يومية + نسبة');
     return x === 1
       ? this.t('Fixed salary', 'راتب ثابت')
       : x === 2
