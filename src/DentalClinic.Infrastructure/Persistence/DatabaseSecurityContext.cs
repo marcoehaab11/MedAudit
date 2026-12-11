@@ -32,7 +32,8 @@ public sealed class DatabaseSecurityContext(
             ["idempotency"] = access.IdempotencyKey,
             ["created_appointment"] = access.CreatedAppointmentId?.ToString("D") ?? "",
             ["created_patient"] = access.CreatedPatientId?.ToString("D") ?? "",
-            ["created_inquiry"] = access.CreatedInquiryId?.ToString("D") ?? ""
+            ["created_inquiry"] = access.CreatedInquiryId?.ToString("D") ?? "",
+            ["accepted_invitation"] = access.AcceptedInvitationId?.ToString("D") ?? ""
         };
         var command = connection.CreateCommand();
         command.Transaction = transaction;

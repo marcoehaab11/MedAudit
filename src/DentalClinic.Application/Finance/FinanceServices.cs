@@ -189,8 +189,13 @@ internal sealed class ExpenseService(IFinanceStore store, IPermissionService per
                 ?? throw new FinanceNotFoundException("The outstanding expense was not found.");
             if (due.ExpenseId.HasValue) throw new FinanceConflictException("This expense has already been paid.");
             var schedule = await store.FixedExpenseScheduleAsync(due.ScheduleId, token);
-            x = x with { CategoryId = schedule.CategoryId, Amount = schedule.MonthlyAmount,
-                Description = schedule.Name, VendorName = schedule.Beneficiary };
+            x = x with
+            {
+                CategoryId = schedule.CategoryId,
+                Amount = schedule.MonthlyAmount,
+                Description = schedule.Name,
+                VendorName = schedule.Beneficiary
+            };
             currency = due.Currency;
         }
         else

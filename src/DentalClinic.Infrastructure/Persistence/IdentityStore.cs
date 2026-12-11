@@ -320,6 +320,12 @@ internal sealed class IdentityStore(
         await context.SaveChangesAsync(cancellationToken);
     }
 
+    public async Task SaveAcceptedInvitationAsync(Guid tenantId, Guid invitationId, CancellationToken cancellationToken)
+    {
+        using var access = context.Access.RecordInvitationAcceptance(invitationId);
+        await SaveForTenantAsync(tenantId, cancellationToken);
+    }
+
     private async Task<Dictionary<Guid, IReadOnlyCollection<string>>> RoleNamesByUserAsync(
         IReadOnlyCollection<Guid> userIds,
         CancellationToken cancellationToken)

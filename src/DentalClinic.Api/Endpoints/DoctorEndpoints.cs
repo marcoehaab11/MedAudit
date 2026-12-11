@@ -110,7 +110,7 @@ internal static class DoctorEndpoints
             return await service.ApproveWorkDayAsync(id, workDate, token) is null ? Results.NotFound() : Results.NoContent();
         }
         catch (DbUpdateException error) when (error.InnerException is PostgresException
-               { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "IX_doctor_costs_approved_work_day" })
+        { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "IX_doctor_costs_approved_work_day" })
         {
             return Results.NoContent();
         }

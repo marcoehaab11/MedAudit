@@ -77,8 +77,16 @@ internal sealed class AppointmentStore(ApplicationDbContext context) : IAppointm
             .Skip((query.Page - 1) * query.PageSize).Take(query.PageSize)
             .Select(x => new
             {
-                x.Id, x.PatientId, x.DoctorProfileId, x.Type, x.Status,
-                x.StartAt, x.EndAt, x.DurationMinutes, x.RoomId, x.ConfirmedAt
+                x.Id,
+                x.PatientId,
+                x.DoctorProfileId,
+                x.Type,
+                x.Status,
+                x.StartAt,
+                x.EndAt,
+                x.DurationMinutes,
+                x.RoomId,
+                x.ConfirmedAt
             })
             .ToListAsync(cancellationToken);
         if (page.Count == 0)

@@ -49,4 +49,5 @@ public interface IIdentityStore
     void RemoveUserRole(UserRoleAssignment assignment);
     Task SaveChangesAsync(CancellationToken cancellationToken);
     Task SaveForTenantAsync(Guid tenantId, CancellationToken cancellationToken);
+    Task SaveAcceptedInvitationAsync(Guid tenantId, Guid invitationId, CancellationToken cancellationToken);
 }

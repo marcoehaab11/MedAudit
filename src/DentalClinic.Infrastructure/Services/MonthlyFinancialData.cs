@@ -70,7 +70,8 @@ internal sealed class MonthlyFinancialDataReader(ApplicationDbContext db)
         var patientBalances = await revenues.Where(x => x.PatientId != null)
             .Select(x => new
             {
-                x.TenantId, x.PatientId,
+                x.TenantId,
+                x.PatientId,
                 Balance = x.Amount - (payments.Where(p => p.TenantId == x.TenantId && p.RevenueId == x.Id)
                     .Sum(p => (decimal?)p.Amount) ?? 0)
             })
@@ -126,7 +127,8 @@ internal sealed class MonthlyFinancialDataReader(ApplicationDbContext db)
 
         var totals = new MonthlyTotals(revenueRows.Sum(x => x.Amount), methods.Sum(x => x.Amount),
             expenseTotal, doctorCost, patientBalances.Sum(x => x.Total), supplierDues?.Sum(x => x.Amount),
-            inflow, outflow, opening) { SettlementOverlap = overlappingSettlements };
+            inflow, outflow, opening)
+        { SettlementOverlap = overlappingSettlements };
         var dues = patientBalances.Select(x => new MonthlyDue("مستحق على مريض", x.Name, x.Total, null))
             .Concat(doctorDues).Concat(supplierDues ?? []).OrderByDescending(x => x.Amount).ToArray();
         return new(totals, revenueRows, expenseRows, dues, methods, otherCurrencies, false);

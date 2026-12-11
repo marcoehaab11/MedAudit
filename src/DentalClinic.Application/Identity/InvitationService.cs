@@ -99,7 +99,7 @@ internal sealed class InvitationService(
             account.Invitation.UserId,
             clock.UtcNow,
             null));
-        await store.SaveForTenantAsync(account.Invitation.TenantId, cancellationToken);
+        await store.SaveAcceptedInvitationAsync(account.Invitation.TenantId, account.Invitation.Id, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return true;
     }

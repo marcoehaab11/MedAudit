@@ -142,7 +142,7 @@ internal static class IdentityEndpoints
             return Results.Created($"/api/users/{id:D}", new { id });
         }
         catch (DbUpdateException error) when (error.InnerException is PostgresException
-               { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "UserNameIndex" })
+        { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "UserNameIndex" })
         {
             return Results.ValidationProblem(new Dictionary<string, string[]> { ["Email"] = ["This email already has a Planora account."] });
         }
@@ -161,7 +161,7 @@ internal static class IdentityEndpoints
             return Results.Created($"/api/users/{id:D}", new { id });
         }
         catch (DbUpdateException error) when (error.InnerException is PostgresException
-               { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "IX_clinic_users_TenantId_IdentityUserId" or "UserNameIndex" })
+        { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "IX_clinic_users_TenantId_IdentityUserId" or "UserNameIndex" })
         {
             return Results.ValidationProblem(new Dictionary<string, string[]> { ["Email"] = ["This account already belongs to this branch or has an invitation."] });
         }
