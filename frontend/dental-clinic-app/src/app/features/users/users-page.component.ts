@@ -312,7 +312,7 @@ import { AuthService } from '../../core/auth.service';
                     [class.invalid]="userForm.controls.roleId.touched && userForm.controls.roleId.invalid"
                   >
                     <option value="">{{ text('Choose role…', 'اختر الدور…') }}</option>
-                    @for (role of roles(); track role.id) {
+                    @for (role of addUserRoles(); track role.id) {
                       <option [value]="role.id">{{ role.name }}</option>
                     }
                   </select>
@@ -413,6 +413,7 @@ export class UsersPageComponent {
   readonly i18n = inject(LocalizationService);
   readonly result = signal<PagedUsers | null>(null);
   readonly roles = signal<RoleSummary[]>([]);
+  readonly addUserRoles = computed(() => this.roles().filter(role => role.name.toLowerCase() !== 'pharmacist'));
   readonly permissionCatalog = signal<string[]>([]);
   readonly customizePermissions = signal(false);
   readonly selectedPermissions = signal<string[]>([]);
@@ -494,7 +495,7 @@ export class UsersPageComponent {
       email: '',
       password: '',
       phone: '',
-      roleId: this.roles().length ? this.roles()[0].id : '',
+      roleId: this.addUserRoles()[0]?.id ?? '',
     });
     this.showPassword.set(false);
     this.setInviteMode(false);

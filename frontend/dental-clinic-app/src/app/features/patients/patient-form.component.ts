@@ -87,7 +87,7 @@ export const COMMON_MEDICATIONS: TagSuggestion[] = [
             <label>
               <span>{{ t('Gender', 'النوع') }}</span>
               <select formControlName="gender">
-                <option [ngValue]="0">{{ t('Not specified', 'غير محدد') }}</option>
+                <option [ngValue]="0" disabled hidden>{{ t('Select gender', 'اختر النوع') }}</option>
                 <option [ngValue]="1">{{ t('Female', 'أنثى') }}</option>
                 <option [ngValue]="2">{{ t('Male', 'ذكر') }}</option>
                 <option [ngValue]="3">{{ t('Other', 'آخر') }}</option>
@@ -238,10 +238,10 @@ export const COMMON_MEDICATIONS: TagSuggestion[] = [
               <label>
                 <span>{{ t('Gender', 'النوع') }}</span>
                 <select formControlName="gender">
+                  <option [ngValue]="0" disabled hidden>{{ t('Select gender', 'اختر النوع') }}</option>
                   <option [ngValue]="1">{{ t('Female', 'أنثى') }}</option>
                   <option [ngValue]="2">{{ t('Male', 'ذكر') }}</option>
                   <option [ngValue]="3">{{ t('Other', 'آخر') }}</option>
-                  <option [ngValue]="0">{{ t('Not specified', 'غير محدد') }}</option>
                 </select>
               </label>
               <div class="intake-field">
