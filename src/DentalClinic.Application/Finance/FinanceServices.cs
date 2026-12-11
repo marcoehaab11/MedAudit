@@ -15,7 +15,7 @@ public sealed class DoctorCompensationCalculator : IDoctorCompensationCalculator
     public CompensationResult Calculate(FinanceDoctorRule? rule, decimal treatmentAmount)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(treatmentAmount);
-        if (rule?.Type is not (CompensationType.Percentage or CompensationType.FixedSalaryAndPercentage) || rule.Percentage is null)
+        if (rule?.Type is not (CompensationType.Percentage or CompensationType.FixedSalaryAndPercentage or CompensationType.DailyRateAndPercentage) || rule.Percentage is null)
             return new(0, null, rule is null ? "No effective compensation rule" : $"{rule.Type}; fixed salary excluded from treatment cost");
         var amount = decimal.Round(treatmentAmount * rule.Percentage.Value / 100m, 2, MidpointRounding.AwayFromZero);
         return new(amount, rule.Percentage, $"Rule={rule.Id:D};Type={rule.Type};Basis={rule.CommissionBasis};Percentage={rule.Percentage.Value.ToString(CultureInfo.InvariantCulture)};EffectiveFrom={rule.EffectiveFrom:yyyy-MM-dd};EffectiveTo={rule.EffectiveTo:yyyy-MM-dd}");
@@ -189,8 +189,13 @@ internal sealed class ExpenseService(IFinanceStore store, IPermissionService per
                 ?? throw new FinanceNotFoundException("The outstanding expense was not found.");
             if (due.ExpenseId.HasValue) throw new FinanceConflictException("This expense has already been paid.");
             var schedule = await store.FixedExpenseScheduleAsync(due.ScheduleId, token);
-            x = x with { CategoryId = schedule.CategoryId, Amount = schedule.MonthlyAmount,
-                Description = schedule.Name, VendorName = schedule.Beneficiary };
+            x = x with
+            {
+                CategoryId = schedule.CategoryId,
+                Amount = schedule.MonthlyAmount,
+                Description = schedule.Name,
+                VendorName = schedule.Beneficiary
+            };
             currency = due.Currency;
         }
         else

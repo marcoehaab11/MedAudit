@@ -839,9 +839,13 @@ public sealed class ApplicationDbContext(
         });
         builder.Entity<DoctorCompensationCost>(entity =>
         {
-            entity.ToTable("doctor_compensation_costs"); entity.HasKey(x => x.Id); entity.Property(x => x.Id).ValueGeneratedNever(); entity.HasAlternateKey(x => new { x.TenantId, x.Id });
+            entity.ToTable("doctor_compensation_costs", table => table.HasCheckConstraint("CK_doctor_compensation_cost_source",
+                """("TreatmentId" IS NOT NULL AND "WorkDate" IS NULL AND "ApprovedByUserId" IS NULL) OR ("TreatmentId" IS NULL AND "PaymentId" IS NULL AND "WorkDate" IS NOT NULL AND "ApprovedByUserId" IS NOT NULL)"""));
+            entity.HasKey(x => x.Id); entity.Property(x => x.Id).ValueGeneratedNever(); entity.HasAlternateKey(x => new { x.TenantId, x.Id });
             entity.Property(x => x.Amount).HasPrecision(18, 2); entity.Property(x => x.Currency).HasMaxLength(3).IsRequired(); entity.Property(x => x.CompensationRuleSnapshot).HasMaxLength(500).IsRequired();
             entity.HasIndex(x => new { x.TenantId, x.TreatmentId }).IsUnique().HasFilter("\"PaymentId\" IS NULL");
+            entity.HasIndex(x => new { x.TenantId, x.DoctorProfileId, x.WorkDate })
+                .HasDatabaseName("IX_doctor_costs_approved_work_day").IsUnique().HasFilter("\"WorkDate\" IS NOT NULL");
             entity.HasIndex(x => new { x.TenantId, x.PaymentId }).IsUnique();
             entity.HasOne<Payment>().WithMany().HasForeignKey(x => new { x.TenantId, x.PaymentId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict); entity.HasIndex(x => new { x.TenantId, x.DoctorProfileId }); entity.HasIndex(x => new { x.TenantId, x.OccurredAt });
             entity.HasOne<Treatment>().WithMany().HasForeignKey(x => new { x.TenantId, x.TreatmentId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);

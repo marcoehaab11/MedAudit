@@ -16,7 +16,11 @@ const emptyPage={items:[],page:1,pageSize:20,totalCount:0,totalPages:1,total:0};
 const stats={currency:'EGP',timeZone:'Africa/Cairo'};
 for(const f of sourceFiles.filter(f=>f.endsWith('api.service.ts'))){const raw=fs.readFileSync(path.join('frontend/dental-clinic-app/src/app',f),'utf8');for(const m of raw.matchAll(/(\w+)\??:\s*(number|\w+\[\])/g))stats[m[1]]=m[2]==='number'?0:[];}
 stats.currency='EGP';stats.timeZone='Africa/Cairo';stats.currentPeriod={revenue:0,doctorCompensation:0,operatingExpenses:0,netProfit:0};stats.previousPeriod={...stats.currentPeriod};
-const settingsRaw=fs.readFileSync('frontend/dental-clinic-app/src/app/features/settings/settings-page.component.spec.ts','utf8').match(/const mockSettings = (\{[\s\S]*?\n  \});/)[1];const settings=Function('return ('+settingsRaw+')')();
+const settingsFixture = new URL(
+  '../../frontend/dental-clinic-app/src/app/features/settings/settings-test-fixture.json',
+  import.meta.url
+);
+const settings = JSON.parse(fs.readFileSync(settingsFixture, 'utf8'));
 let ledgerFailure=false,authenticated=true;
 
 const clinics=[{tenantId:'qa-clinic',name:'Garden Dental Clinic',accessible:true}];

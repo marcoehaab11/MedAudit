@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { afterNextRender, Component, computed, ElementRef, inject, Injector, signal, viewChild } from '@angular/core';
 import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { DatePipe } from '@angular/common';
@@ -261,8 +261,8 @@ import { AuthService } from '../../core/auth.service';
 
     <!-- Professional Fixed POPUP Modal -->
     @if (showAddUser()) {
-      <div class="modal-backdrop" (click)="closeAddModal()">
-        <div class="modal-card user-modal" (click)="$event.stopPropagation()">
+        <dialog #addDialog class="modal-card user-modal" aria-labelledby="add-user-title"
+             (cancel)="$event.preventDefault(); closeAddModal()" [attr.dir]="i18n.language() === 'ar' ? 'rtl' : 'ltr'">
           <div class="modal-header">
             <div class="modal-title-wrap">
               <div class="title-icon">
@@ -274,28 +274,32 @@ import { AuthService } from '../../core/auth.service';
                 </svg>
               </div>
               <div>
-                <h3>{{ text('Add Team Member', 'إضافة مستخدم جديد') }}</h3>
-                <small>{{ inviteMode() ? text('Invite an account to this branch. Move staff from another branch on the Branches page.', 'ادعُ مستخدمًا لهذا الفرع. نقل موظف من فرع تاني يتم من صفحة الفروع.') : text('A new account is created active and ready for login.', 'يتم إنشاء حساب جديد مفعلاً وجاهزاً للدخول.') }}</small>
+                <h3 id="add-user-title">{{ text('Add Team Member', 'إضافة مستخدم') }}</h3>
+                <small>{{ auth.tenantName() }}</small>
               </div>
             </div>
-            <button type="button" class="close-btn" (click)="closeAddModal()" aria-label="Close">✕</button>
+            <button type="button" class="close-btn" (click)="closeAddModal()" [disabled]="saving()" [attr.aria-label]="text('Close', 'إغلاق')">✕</button>
           </div>
 
           <form [formGroup]="userForm" (ngSubmit)="createUser()">
             <div class="modal-body compact-modal-body">
-              <div class="d-flex gap-2 mb-3">
-                <button type="button" class="button" [class.primary]="!inviteMode()" (click)="setInviteMode(false)">{{ text('Create new account', 'إنشاء حساب جديد') }}</button>
-                <button type="button" class="button" [class.primary]="inviteMode()" (click)="setInviteMode(true)">{{ text('Invite to this branch', 'دعوة لهذا الفرع') }}</button>
-              </div>
+              <label class="operation-picker">
+                <span>{{ text('Action', 'نوع العملية') }}</span>
+                <select [value]="inviteMode() ? 'invite' : 'create'" [disabled]="saving()" (change)="setInviteMode($any($event.target).value === 'invite')">
+                  <option value="create">{{ text('Create a new account', 'إنشاء حساب جديد') }}</option>
+                  <option value="invite">{{ text('Invite an existing user', 'دعوة مستخدم موجود') }}</option>
+                </select>
+              </label>
               @if (modalError()) {
                 <div class="alert error" role="alert" style="margin: 0;">{{ modalError() }}</div>
               }
 
               <div class="form-grid">
                 <label>
-                  <span>{{ text('Full Name', 'الاسم بالكامل') }} <strong class="req">*</strong></span>
+                  <span>{{ inviteMode() ? text('Name in this branch', 'الاسم في هذا الفرع') : text('Full name', 'الاسم بالكامل') }} <strong class="req">*</strong></span>
                   <input
                     formControlName="displayName"
+                    maxlength="200"
                     [placeholder]="text('e.g. Dr. Sarah Ahmed', 'مثال: د. سارة أحمد')"
                     [class.invalid]="userForm.controls.displayName.touched && userForm.controls.displayName.invalid"
                   />
@@ -322,9 +326,10 @@ import { AuthService } from '../../core/auth.service';
                 </label>
 
                 <label>
-                  <span>{{ text('Email Address', 'البريد الإلكتروني') }} <strong class="req">*</strong></span>
+                  <span>{{ inviteMode() ? text('Existing account email', 'بريد الحساب الموجود') : text('Email address', 'البريد الإلكتروني') }} <strong class="req">*</strong></span>
                   <input
                     type="email"
+                    autocomplete="off"
                     formControlName="email"
                     [placeholder]="text('user@clinic.com', 'user@clinic.com')"
                     [class.invalid]="userForm.controls.email.touched && userForm.controls.email.invalid"
@@ -334,7 +339,7 @@ import { AuthService } from '../../core/auth.service';
                   }
                 </label>
 
-                <label>
+                @if (!inviteMode()) { <label>
                   <span>{{ text('Phone Number', 'رقم الهاتف') }}</span>
                   <app-phone-input
                     formControlName="phone"
@@ -346,35 +351,40 @@ import { AuthService } from '../../core/auth.service';
                       {{ text('Phone number must have at least 10 digits.', 'رقم الهاتف يجب أن يحتوي على 10 أرقام على الأقل.') }}
                     </span>
                   }
-                </label>
+                </label> } @else { <label>
+                  <span>{{ text('Destination branch', 'الفرع المستهدف') }}</span>
+                  <input [value]="auth.tenantName()" readonly />
+                </label> }
 
-                @if (!inviteMode()) { <label style="grid-column: 1 / -1;">
-                  <span>{{ text('Password', 'كلمة المرور') }} <strong class="req">*</strong></span>
+                @if (!inviteMode()) { <div class="password-field">
+                  <label for="new-user-password"><span>{{ text('Password', 'كلمة المرور') }} <strong class="req">*</strong></span></label>
                   <div class="password-wrapper">
                     <input
                       [type]="showPassword() ? 'text' : 'password'"
+                      id="new-user-password"
+                      autocomplete="new-password"
                       formControlName="password"
                       [placeholder]="text('At least 6 characters', '6 أحرف أو أرقام على الأقل')"
                       [class.invalid]="userForm.controls.password.touched && userForm.controls.password.invalid"
                     />
-                    <button type="button" class="toggle-pwd-btn" (click)="showPassword.set(!showPassword())" tabindex="-1">
-                      {{ showPassword() ? '👁️' : '👁️‍🗨️' }}
+                    <button type="button" class="toggle-pwd-btn" (click)="showPassword.set(!showPassword())"
+                            [attr.aria-label]="showPassword() ? text('Hide password', 'إخفاء كلمة المرور') : text('Show password', 'إظهار كلمة المرور')">
+                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+                        <path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.5"/>
+                        @if (showPassword()) { <path d="m4 4 16 16"/> }
+                      </svg>
                     </button>
                   </div>
                   @if (userForm.controls.password.touched && userForm.controls.password.invalid) {
                     <span class="field-error">{{ text('Password must be at least 6 characters.', 'كلمة المرور يجب أن تكون 6 أحرف على الأقل.') }}</span>
                   }
-                </label> }
+                </div> }
               </div>
 
-              <label class="permission-mode"><input type="checkbox" [checked]="customizePermissions()" (change)="toggleCustomization()" />{{ text('Customize access to each module for this user', 'تخصيص صلاحيات كل موديول لهذا المستخدم') }}</label>
-              @if (customizePermissions()) {
-                <p>{{ text('The choices below replace the role access for this user. Select view, edit and sensitive actions as needed.', 'الاختيارات دي هتبقى صلاحيات المستخدم الفعلية بدل صلاحيات الدور. حدد العرض والتعديل والعمليات الحساسة حسب الحاجة.') }}</p>
-                <app-permission-matrix [catalog]="permissionCatalog()" [selected]="selectedPermissions()" [arabic]="i18n.language() === 'ar'" (selectedChange)="selectedPermissions.set($event)" />
-              }
-
               @if (selectedDoctorRole() && !inviteMode()) {
-                <div class="form-grid">
+                <details class="modal-section" open>
+                  <summary>{{ text('Doctor details', 'بيانات الطبيب') }}</summary>
+                  <div class="form-grid section-body">
                   <label><span>{{ text('Specialty', 'التخصص') }}</span><input formControlName="doctorSpecialty" maxlength="120" /></label>
                   @if (auth.hasPermission('Doctors.ManageCompensation')) {
                     <label><span>{{ text('Doctor commission (%)', 'عمولة الطبيب (%)') }}</span>
@@ -386,29 +396,52 @@ import { AuthService } from '../../core/auth.service';
                         <option [ngValue]="1">{{ text('Amount paid', 'المبلغ المدفوع') }}</option>
                       </select>
                     </label>
+                    <label><span>{{ text('Daily rate (optional)', 'قيمة اليومية (اختياري)') }}</span>
+                      <input type="number" min="0" step="0.01" formControlName="doctorDailyRate" />
+                    </label>
+                    <small class="compensation-mode">{{ (userForm.controls.doctorDailyRate.value ?? 0) > 0
+                      ? text('Daily rate + commission', 'يومية + نسبة')
+                      : text('Commission only', 'النسبة فقط') }}</small>
+                    @if (userForm.controls.doctorCommission.touched && userForm.controls.doctorCommission.invalid) {
+                      <span class="field-error">{{ text('Enter a commission from 0.01 to 100%.', 'أدخل عمولة من 0.01 إلى 100٪.') }}</span>
+                    }
+                    @if (userForm.controls.doctorDailyRate.touched && userForm.controls.doctorDailyRate.invalid) {
+                      <span class="field-error">{{ text('Enter a non-negative amount with up to two decimals.', 'أدخل مبلغاً غير سالب بخانتين عشريتين على الأكثر.') }}</span>
+                    }
+                  }
+                  </div>
+                </details>
+              }
+              <details class="modal-section">
+                <summary>{{ text('Customize permissions', 'تخصيص الصلاحيات') }} <small>{{ text('(optional)', '(اختياري)') }}</small></summary>
+                <div class="section-body">
+                  <label class="permission-mode"><input type="checkbox" [checked]="customizePermissions()" (change)="toggleCustomization()" />
+                    {{ text('Override default role permissions', 'تعديل الصلاحيات الافتراضية للدور') }}
+                  </label>
+                  @if (permissionsLoading()) {
+                    <p role="status">{{ text('Loading permissions…', 'جارٍ تحميل الصلاحيات…') }}</p>
+                  } @else if (customizePermissions() && permissionsReady()) {
+                    <app-permission-matrix [catalog]="permissionCatalog()" [selected]="selectedPermissions()" [arabic]="i18n.language() === 'ar'" (selectedChange)="selectedPermissions.set($event)" />
                   }
                 </div>
-              }
-              <div class="doctor-note-strip">
-                <span class="note-icon">✨</span>
-                <span>{{ text('If "Doctor" is selected, their doctor profile & scheduling will be activated automatically.', 'عند اختيار دور "طبيب"، يتم تلقائياً إنشاء ملف الطبيب وتفعيله في المواعيد والمخطط السني.') }}</span>
-              </div>
+              </details>
             </div>
 
             <div class="modal-footer">
-              <button type="button" class="button" (click)="closeAddModal()">{{ text('Cancel', 'إلغاء') }}</button>
-              <button type="submit" class="button primary submit-btn" [disabled]="userForm.invalid || saving()">
-                {{ saving() ? text('Saving…', 'جارٍ الحفظ…') : inviteMode() ? text('Send clinic invitation', 'إرسال دعوة العيادة') : text('Create & Activate User', 'إضافة وتفعيل الحساب فوراً') }}
+              <button type="submit" class="button primary submit-btn" [disabled]="saving() || (customizePermissions() && !permissionsReady())">
+                {{ saving() ? text('Saving…', 'جارٍ الحفظ…') : inviteMode() ? text('Send invitation', 'إرسال الدعوة') : text('Create new account', 'إنشاء حساب جديد') }}
               </button>
+              <button type="button" class="button" [disabled]="saving()" (click)="closeAddModal()">{{ text('Cancel', 'إلغاء') }}</button>
             </div>
           </form>
-        </div>
-      </div>
+        </dialog>
     }
   `,
 })
 export class UsersPageComponent {
   private readonly api = inject(UserApiService);
+  private readonly injector = inject(Injector);
+  private readonly addDialog = viewChild<ElementRef<HTMLDialogElement>>('addDialog');
   readonly auth = inject(AuthService);
   readonly i18n = inject(LocalizationService);
   readonly result = signal<PagedUsers | null>(null);
@@ -416,6 +449,9 @@ export class UsersPageComponent {
   readonly addUserRoles = computed(() => this.roles().filter(role => role.name.toLowerCase() !== 'pharmacist'));
   readonly permissionCatalog = signal<string[]>([]);
   readonly customizePermissions = signal(false);
+  readonly permissionsLoading = signal(false);
+  readonly permissionsReady = signal(false);
+  private permissionRequest = 0;
   readonly selectedPermissions = signal<string[]>([]);
   readonly loading = signal(true);
   readonly saving = signal(false);
@@ -440,6 +476,7 @@ export class UsersPageComponent {
     roleId: ['', Validators.required],
     doctorSpecialty: '',
     doctorCommission: [null as number | null, [Validators.min(.01), Validators.max(100)]],
+    doctorDailyRate: [null as number | null, [Validators.min(0), Validators.pattern(/^\d+(\.\d{1,2})?$/)]],
     commissionBasis: 0,
   });
 
@@ -500,30 +537,62 @@ export class UsersPageComponent {
     this.showPassword.set(false);
     this.setInviteMode(false);
     this.customizePermissions.set(false);
+    this.permissionRequest++;
+    this.permissionsReady.set(false);
+    this.permissionsLoading.set(false);
     this.selectedPermissions.set([]);
     this.showAddUser.set(true);
+    afterNextRender(() => this.addDialog()?.nativeElement.showModal(), { injector: this.injector });
   }
 
   closeAddModal(): void {
+    if (this.saving()) return;
+    this.addDialog()?.nativeElement.close();
     this.showAddUser.set(false);
   }
 
   setInviteMode(invite: boolean): void {
     this.inviteMode.set(invite);
+    this.modalError.set('');
+    this.showPassword.set(false);
+    for (const control of [this.userForm.controls.phone, this.userForm.controls.doctorCommission, this.userForm.controls.doctorDailyRate]) {
+      if (invite) control.disable();
+      else control.enable();
+    }
     this.userForm.controls.password.setValidators(invite ? [] : [Validators.required, Validators.minLength(6)]);
     this.userForm.controls.password.updateValueAndValidity();
   }
 
   toggleCustomization(): void {
     this.customizePermissions.set(!this.customizePermissions());
-    if (this.customizePermissions()) this.onRoleChanged();
+    this.onRoleChanged();
   }
 
   onRoleChanged(): void {
-    if (!this.selectedDoctorRole()) this.userForm.controls.doctorCommission.reset();
-    if (!this.customizePermissions()) return;
+    if (!this.selectedDoctorRole()) {
+      this.userForm.controls.doctorCommission.reset();
+      this.userForm.controls.doctorDailyRate.reset();
+    }
+    const request = ++this.permissionRequest;
+    this.permissionsReady.set(false);
+    this.permissionsLoading.set(false);
+    this.modalError.set('');
     const roleId = this.userForm.controls.roleId.value;
-    if (roleId) this.api.role(roleId).subscribe({ next: role => this.selectedPermissions.set(role.permissions), error: () => this.modalError.set(this.text('Could not load role permissions.', 'تعذر تحميل صلاحيات الدور.')) });
+    if (!roleId || !this.customizePermissions()) return;
+    this.permissionsLoading.set(true);
+    this.api.role(roleId).subscribe({
+      next: role => {
+        if (request !== this.permissionRequest) return;
+        this.selectedPermissions.set(role.permissions);
+        this.permissionsLoading.set(false);
+        this.permissionsReady.set(true);
+      },
+      error: () => {
+        if (request !== this.permissionRequest) return;
+        this.permissionsLoading.set(false);
+        this.modalError.set(this.text('Could not load role permissions.', 'تعذر تحميل صلاحيات الدور.'));
+      },
+    });
   }
 
   selectedDoctorRole(): boolean {
@@ -532,37 +601,43 @@ export class UsersPageComponent {
   }
 
   createUser(): void {
+    if (this.saving() || (this.customizePermissions() && !this.permissionsReady())) return;
     this.userForm.markAllAsTouched();
     if (this.userForm.invalid) return;
+    const invite = this.inviteMode();
+    const value = this.userForm.getRawValue();
+    if (!invite && this.selectedDoctorRole() && (value.doctorDailyRate ?? 0) > 0 && !value.doctorCommission) {
+      this.modalError.set(this.text('Enter the commission percentage for this daily rate.', 'أدخل نسبة العمولة عند تحديد قيمة اليومية.'));
+      return;
+    }
 
     this.saving.set(true);
     this.error.set('');
     this.modalError.set('');
     this.success.set('');
-    const value = this.userForm.getRawValue();
 
     const request = {
         displayName: value.displayName,
         email: value.email,
-        phone: value.phone || undefined,
         roleIds: [value.roleId],
         permissions: this.customizePermissions() ? this.selectedPermissions() : null,
     };
-    (this.inviteMode() ? this.api.invite(request) : this.api.createUser({
-      ...request, password: value.password,
+    (invite ? this.api.invite({ ...request, existingAccountOnly: true }) : this.api.createUser({
+      ...request, password: value.password, phone: value.phone || undefined,
       ...(this.selectedDoctorRole() ? {
         doctorSpecialty: value.doctorSpecialty || undefined,
         doctorCommission: this.auth.hasPermission('Doctors.ManageCompensation') ? (value.doctorCommission ?? undefined) : undefined,
+        doctorDailyRate: this.auth.hasPermission('Doctors.ManageCompensation') ? (value.doctorDailyRate ?? undefined) : undefined,
         commissionBasis: value.commissionBasis,
       } : {}),
     }))
       .subscribe({
         next: () => {
           this.saving.set(false);
-          this.showAddUser.set(false);
+          this.closeAddModal();
           this.userForm.reset();
-          this.success.set(this.inviteMode()
-            ? this.text(`Invitation sent to ${value.email}.`, `تم إرسال الدعوة إلى ${value.email}.`)
+          this.success.set(invite
+            ? this.text(`Invitation queued for ${value.email}.`, `تمت إضافة دعوة ${value.email} إلى قائمة الإرسال.`)
             : this.text(
               `User "${value.displayName}" was added and activated successfully!`,
               `تم إضافة وتفعيل حساب "${value.displayName}" بنجاح، ويمكنه تسجيل الدخول الآن.`,
@@ -575,10 +650,11 @@ export class UsersPageComponent {
           const msg =
             err?.error?.message ||
             (err?.error?.errors && Object.values(err.error.errors).flat().join(', ')) ||
-            this.text(
+            err?.error?.detail ||
+            (invite ? this.text('Could not send the invitation.', 'تعذر إرسال الدعوة.') : this.text(
               'User could not be created. Please verify the entered data.',
               'تعذر إنشاء المستخدم. يرجى التحقق من صحة البيانات المدخلة.',
-            );
+            ));
           this.modalError.set(msg);
         },
       });

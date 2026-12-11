@@ -73,14 +73,39 @@ internal sealed class AppointmentStore(ApplicationDbContext context) : IAppointm
         if (query.Status.HasValue) appointments = appointments.Where(x => x.Status == query.Status);
         if (query.Type.HasValue) appointments = appointments.Where(x => x.Type == query.Type);
         var total = await appointments.CountAsync(cancellationToken);
-        var items = await appointments.OrderBy(x => x.StartAt).Skip((query.Page - 1) * query.PageSize).Take(query.PageSize)
-            .Select(x => new AppointmentListItem(x.Id, x.PatientId,
-                context.Patients.Where(p => p.Id == x.PatientId).Select(p => p.FirstName + (p.MiddleName == null ? " " : " " + p.MiddleName + " ") + p.LastName).Single(),
+        var page = await appointments.OrderBy(x => x.StartAt).ThenBy(x => x.Id)
+            .Skip((query.Page - 1) * query.PageSize).Take(query.PageSize)
+            .Select(x => new
+            {
+                x.Id,
+                x.PatientId,
                 x.DoctorProfileId,
-                context.DoctorProfiles.Where(d => d.Id == x.DoctorProfileId)
-                    .Select(d => context.ClinicUsers.Where(u => u.Id == d.ClinicUserId).Select(u => u.DisplayName).Single()).Single(),
-                x.Type, x.Status, x.StartAt, x.EndAt, x.DurationMinutes, timeZone, x.RoomId, x.ConfirmedAt))
+                x.Type,
+                x.Status,
+                x.StartAt,
+                x.EndAt,
+                x.DurationMinutes,
+                x.RoomId,
+                x.ConfirmedAt
+            })
             .ToListAsync(cancellationToken);
+        if (page.Count == 0)
+            return new PagedResult<AppointmentListItem>([], query.Page, query.PageSize, total);
+
+        // Resolve names once per patient and doctor on this page through the same tenant-scoped tables.
+        var patientIds = page.Select(x => x.PatientId).Distinct().ToArray();
+        var doctorIds = page.Select(x => x.DoctorProfileId).Distinct().ToArray();
+        var patients = await context.Patients.AsNoTracking().Where(p => patientIds.Contains(p.Id))
+            .Select(p => new { p.Id, Name = p.FirstName + (p.MiddleName == null ? " " : " " + p.MiddleName + " ") + p.LastName })
+            .ToDictionaryAsync(p => p.Id, p => p.Name, cancellationToken);
+        var doctors = await (from doctor in context.DoctorProfiles.AsNoTracking()
+                             join user in context.ClinicUsers.AsNoTracking() on doctor.ClinicUserId equals user.Id
+                             where doctorIds.Contains(doctor.Id)
+                             select new { doctor.Id, user.DisplayName })
+            .ToDictionaryAsync(d => d.Id, d => d.DisplayName, cancellationToken);
+        var items = page.Select(x => new AppointmentListItem(x.Id, x.PatientId,
+            patients.GetValueOrDefault(x.PatientId)!, x.DoctorProfileId, doctors.GetValueOrDefault(x.DoctorProfileId)!,
+            x.Type, x.Status, x.StartAt, x.EndAt, x.DurationMinutes, timeZone, x.RoomId, x.ConfirmedAt)).ToArray();
         return new PagedResult<AppointmentListItem>(items, query.Page, query.PageSize, total);
     }
 

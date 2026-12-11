@@ -7,6 +7,8 @@ using DentalClinic.Infrastructure.Identity;
 using DentalClinic.Application.Tenants.Models;
 using DentalClinic.Domain.Identity;
 using DentalClinic.Application.Common.Interfaces;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace DentalClinic.Api.Endpoints;
 
@@ -131,10 +133,19 @@ internal static class IdentityEndpoints
         IUserManagementService service,
         CancellationToken cancellationToken)
     {
-        var id = await service.CreateUserAsync(new CreateUserCommand(
-            request.DisplayName, request.Email, request.Password, request.Phone, request.RoleIds, request.Permissions,
-            request.DoctorSpecialty, request.DoctorCommission, (DentalClinic.Domain.Doctors.CommissionBasis)request.CommissionBasis), cancellationToken);
-        return Results.Created($"/api/users/{id:D}", new { id });
+        try
+        {
+            var id = await service.CreateUserAsync(new CreateUserCommand(
+                request.DisplayName, request.Email, request.Password, request.Phone, request.RoleIds, request.Permissions,
+                request.DoctorSpecialty, request.DoctorCommission, (DentalClinic.Domain.Doctors.CommissionBasis)request.CommissionBasis,
+                request.DoctorDailyRate), cancellationToken);
+            return Results.Created($"/api/users/{id:D}", new { id });
+        }
+        catch (DbUpdateException error) when (error.InnerException is PostgresException
+        { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "UserNameIndex" })
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["Email"] = ["This email already has a Planora account."] });
+        }
     }
 
     private static async Task<IResult> InviteUserAsync(
@@ -142,9 +153,18 @@ internal static class IdentityEndpoints
         IUserManagementService service,
         CancellationToken cancellationToken)
     {
-        var id = await service.InviteUserAsync(new InviteUserCommand(
-            request.DisplayName, request.Email, request.Phone, request.RoleIds, request.Permissions), cancellationToken);
-        return Results.Created($"/api/users/{id:D}", new { id });
+        try
+        {
+            var id = await service.InviteUserAsync(new InviteUserCommand(
+                request.DisplayName, request.Email, request.Phone, request.RoleIds, request.Permissions,
+                request.ExistingAccountOnly), cancellationToken);
+            return Results.Created($"/api/users/{id:D}", new { id });
+        }
+        catch (DbUpdateException error) when (error.InnerException is PostgresException
+        { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "IX_clinic_users_TenantId_IdentityUserId" or "UserNameIndex" })
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["Email"] = ["This account already belongs to this branch or has an invitation."] });
+        }
     }
 
     private static async Task<IResult> UpdateUserAsync(

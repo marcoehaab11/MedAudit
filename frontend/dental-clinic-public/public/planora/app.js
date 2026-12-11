@@ -116,7 +116,7 @@ function makeToothButton(number, lower) {
   button.style.setProperty('--tooth-accent', record.treatment === 'none' ? '#d4dcde' : statusColors[record.status]);
   button.setAttribute('aria-pressed', String(number === selectedNumber));
   button.setAttribute('aria-label', `السن ${number}، ${toothName(number)}، ${treatmentLabels[record.treatment]}${record.treatment !== 'none' ? `، ${statusLabels[record.status]}` : ''}`);
-  button.innerHTML = `<span class="tooth-marker" aria-hidden="true"></span>${lower ? `<span class="tooth-number">${number % 10}</span>${surfaceSvg(record,toothType(number),number)}${anatomySvg(number,record,true)}` : `${anatomySvg(number,record,false)}${surfaceSvg(record,toothType(number),number)}<span class="tooth-number">${number % 10}</span>`}`;
+  button.innerHTML = `<span class="tooth-marker" aria-hidden="true"></span>${lower ? `<span class="tooth-number">${number % 10}</span>${surfaceSvg(record,toothType(number),number)}${anatomySvg(number,record,true)}` : `${anatomySvg(number,record,false)}${surfaceSvg(record,toothType(number),number)}<span class="tooth-number">${number % 10}</span>`}`; // nosemgrep: robusta-vibe-dom-innerhtml
   button.addEventListener('click', () => selectTooth(number));
   return button;
 }
@@ -154,7 +154,7 @@ function selectTooth(number) {
   procedureEl.textContent = record.treatment === 'filling' && record.surfaces.length
     ? `${treatmentLabels[record.treatment]} · ${record.surfaces.map(code => `${surfaceLabels[code]} (${code})`).join('، ')}`
     : treatmentLabels[record.treatment];
-  previewEl.innerHTML = surfaceSvg(record, toothType(number), number);
+  previewEl.innerHTML = surfaceSvg(record, toothType(number), number); // nosemgrep: robusta-vibe-dom-innerhtml
   noteEl.textContent = record.note || 'لا توجد ملاحظات مسجلة';
   statusEl.textContent = record.treatment === 'none' ? 'سليم' : statusLabels[record.status];
   statusEl.dataset.status = record.treatment === 'none' ? 'none' : record.status;

@@ -146,8 +146,11 @@ internal static class MonthlyFinancialDocument
 
     private static string Method(PaymentMethod method) => method switch
     {
-        PaymentMethod.Cash => "نقدي", PaymentMethod.Card => "بطاقة",
-        PaymentMethod.BankTransfer => "تحويل بنكي", PaymentMethod.Other => "أخرى", _ => "غير مسجلة"
+        PaymentMethod.Cash => "نقدي",
+        PaymentMethod.Card => "بطاقة",
+        PaymentMethod.BankTransfer => "تحويل بنكي",
+        PaymentMethod.Other => "أخرى",
+        _ => "غير مسجلة"
     };
 
     private static void Table(StringBuilder html, string[] headings, IEnumerable<string[]> rows, string empty)

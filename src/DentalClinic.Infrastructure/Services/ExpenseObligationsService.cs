@@ -121,10 +121,19 @@ public sealed class ExpenseObligationsService(ApplicationDbContext db, ICurrentT
         join schedule in db.FixedExpenseSchedules on due.ScheduleId equals schedule.Id
         join category in db.FinancialCategories on schedule.CategoryId equals category.Id
         where !due.ExpenseId.HasValue
-        select new DueRow {
-            Id = due.Id, DueDate = due.DueDate, IsFixed = true, CategoryId = schedule.CategoryId,
-            CategoryName = category.Name, Description = schedule.Name, VendorName = schedule.Beneficiary,
-            Amount = schedule.MonthlyAmount, Currency = due.Currency, LabPatientId = null, LabStatementId = null,
+        select new DueRow
+        {
+            Id = due.Id,
+            DueDate = due.DueDate,
+            IsFixed = true,
+            CategoryId = schedule.CategoryId,
+            CategoryName = category.Name,
+            Description = schedule.Name,
+            VendorName = schedule.Beneficiary,
+            Amount = schedule.MonthlyAmount,
+            Currency = due.Currency,
+            LabPatientId = null,
+            LabStatementId = null,
         };
 
     // A lab case already identifies the treatment, patient, vendor and agreed cost.
@@ -136,11 +145,19 @@ public sealed class ExpenseObligationsService(ApplicationDbContext db, ICurrentT
         let paid = db.LabSettlements.Where(p => p.CaseId == lab.Id).Sum(p => (decimal?)p.Amount) ?? 0
         where treatment.Status == TreatmentStatus.Completed && treatment.CompletedAt.HasValue &&
             lab.Status != LabCaseStatus.Cancelled && lab.Cost > paid
-        select new DueRow {
-            Id = lab.Id, DueDate = DateOnly.FromDateTime(treatment.CompletedAt!.Value.UtcDateTime),
-            IsFixed = false, CategoryId = null, CategoryName = "LAB_COST", Description = treatment.TreatmentName,
-            VendorName = vendor.Name, Amount = lab.Cost - paid, Currency = currency,
-            LabPatientId = lab.PatientId, LabStatementId = lab.StatementId,
+        select new DueRow
+        {
+            Id = lab.Id,
+            DueDate = DateOnly.FromDateTime(treatment.CompletedAt!.Value.UtcDateTime),
+            IsFixed = false,
+            CategoryId = null,
+            CategoryName = "LAB_COST",
+            Description = treatment.TreatmentName,
+            VendorName = vendor.Name,
+            Amount = lab.Cost - paid,
+            Currency = currency,
+            LabPatientId = lab.PatientId,
+            LabStatementId = lab.StatementId,
         };
 
     private sealed class DueRow

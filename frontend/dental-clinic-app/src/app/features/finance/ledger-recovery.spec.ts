@@ -9,7 +9,7 @@ import { ExpensesPageComponent } from './expenses-page.component';
 for (const [component, path, retry] of [
   [PaymentsPageComponent, '/api/finance/payments', 'load'],
   [RevenuePageComponent, '/api/finance/revenue', 'load'],
-  [ExpensesPageComponent, '/api/finance/expenses', 'loadExpenses'],
+  [ExpensesPageComponent, '/api/finance/expenses/ledger', 'loadExpenses'],
 ] as const) {
   describe(component.name + ' recovery', () => {
     it('distinguishes a failed ledger request from an empty ledger and can retry', async () => {
@@ -27,10 +27,11 @@ for (const [component, path, retry] of [
       expect(fixture.nativeElement.querySelector('table')).toBeNull();
       c[retry]();
       expect(c.loading()).toBe(true);
-      expect(c.loadError()).toBe('');
+      expect(c.loadError()).toBeFalsy();
+      const empty = { items: [], page: 1, totalPages: 1, totalCount: 0 };
       http
         .expectOne((r) => r.url === path)
-        .flush({ items: [], page: 1, totalPages: 1, totalCount: 0 });
+        .flush(component === ExpensesPageComponent ? { paid: empty, due: empty } : empty);
       fixture.detectChanges();
       expect(fixture.nativeElement.querySelector('table')).toBeTruthy();
       http.verify();

@@ -43,8 +43,11 @@ public sealed class DoctorCompensation : TenantOwnedEntity
         if (percentage is < 0 or > 100) throw new ArgumentOutOfRangeException(nameof(percentage));
         if ((type == CompensationType.FixedSalary && (!hasFixed || percentage.GetValueOrDefault() != 0)) ||
             (type == CompensationType.Percentage && (!hasPercentage || fixedAmount.GetValueOrDefault() != 0)) ||
-            (type == CompensationType.FixedSalaryAndPercentage && (!hasFixed || !hasPercentage)))
+            (type is CompensationType.FixedSalaryAndPercentage or CompensationType.DailyRateAndPercentage && (!hasFixed || !hasPercentage)))
             throw new ArgumentException("Compensation values do not match the selected type.");
+        if (type == CompensationType.DailyRateAndPercentage &&
+            (fixedAmount > 9_999_999_999_999_999.99m || decimal.Round(fixedAmount!.Value, 2) != fixedAmount))
+            throw new ArgumentException("Enter a daily rate with at most two decimal places.");
         CompensationType = type;
         FixedAmount = hasFixed ? fixedAmount : null;
         Percentage = hasPercentage ? percentage : null;

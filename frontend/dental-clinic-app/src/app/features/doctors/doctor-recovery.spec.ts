@@ -29,6 +29,7 @@ describe('Doctor management recovery', () => {
     const fixture=TestBed.createComponent(DoctorDetailsComponent),http=TestBed.inject(HttpTestingController),c=fixture.componentInstance;
     fixture.detectChanges();
     http.expectOne('/api/doctors/d1').flush({...doctor,canManageCompensation:true});http.expectOne('/api/doctors/d1/schedule').flush([]);http.expectOne('/api/doctors/d1/compensation').flush({}, {status:503,statusText:'Unavailable'});
+    http.expectOne('/api/doctors/d1/compensation/work-days').flush([]);
     c.compForm.patchValue({effectiveFrom:'2026-11-11',fixedAmount:100});c.saveCompensation();
     http.expectNone(r=>r.method==='POST');expect(c.compensationError()).not.toBe('');expect(c.compForm.controls.fixedAmount.value).toBe(100);
   });

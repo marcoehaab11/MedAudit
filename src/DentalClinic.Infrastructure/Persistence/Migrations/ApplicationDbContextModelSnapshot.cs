@@ -1443,6 +1443,9 @@ namespace DentalClinic.Infrastructure.Persistence.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)");
 
+                    b.Property<Guid?>("ApprovedByUserId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("CompensationRuleSnapshot")
                         .IsRequired()
                         .HasMaxLength(500)
@@ -1468,8 +1471,11 @@ namespace DentalClinic.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid");
 
-                    b.Property<Guid>("TreatmentId")
+                    b.Property<Guid?>("TreatmentId")
                         .HasColumnType("uuid");
+
+                    b.Property<DateOnly?>("WorkDate")
+                        .HasColumnType("date");
 
                     b.HasKey("Id");
 
@@ -1486,7 +1492,15 @@ namespace DentalClinic.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasFilter("\"PaymentId\" IS NULL");
 
-                    b.ToTable("doctor_compensation_costs", (string)null);
+                    b.HasIndex("TenantId", "DoctorProfileId", "WorkDate")
+                        .IsUnique()
+                        .HasDatabaseName("IX_doctor_costs_approved_work_day")
+                        .HasFilter("\"WorkDate\" IS NOT NULL");
+
+                    b.ToTable("doctor_compensation_costs", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_doctor_compensation_cost_source", "(\"TreatmentId\" IS NOT NULL AND \"WorkDate\" IS NULL AND \"ApprovedByUserId\" IS NULL) OR (\"TreatmentId\" IS NULL AND \"PaymentId\" IS NULL AND \"WorkDate\" IS NOT NULL AND \"ApprovedByUserId\" IS NOT NULL)");
+                        });
                 });
 
             modelBuilder.Entity("DentalClinic.Domain.Finance.Expense", b =>
@@ -5134,8 +5148,7 @@ namespace DentalClinic.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("TenantId", "TreatmentId")
                         .HasPrincipalKey("TenantId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("DentalClinic.Domain.Finance.Expense", b =>

@@ -51,10 +51,10 @@ export class UserApiService {
   }
   role(id: string) { return this.http.get<RoleDetails>(`/api/roles/${id}`); }
   permissionCatalog() { return this.http.get<string[]>('/api/roles/permission-catalog'); }
-  createUser(value: { displayName: string; email: string; password: string; phone?: string; roleIds: string[]; permissions?: string[] | null; doctorSpecialty?: string; doctorCommission?: number; commissionBasis?: number }) {
+  createUser(value: { displayName: string; email: string; password: string; phone?: string; roleIds: string[]; permissions?: string[] | null; doctorSpecialty?: string; doctorCommission?: number; commissionBasis?: number; doctorDailyRate?: number }) {
     return this.http.post<{ id: string }>('/api/users', value);
   }
-  invite(value: { displayName: string; email: string; phone?: string; roleIds: string[]; permissions?: string[] | null }) {
+  invite(value: { displayName: string; email: string; phone?: string; roleIds: string[]; permissions?: string[] | null; existingAccountOnly?: boolean }) {
     return this.http.post<{ id: string }>('/api/users/invitations', value);
   }
   update(id: string, value: { displayName: string; phone?: string }) {

@@ -1,14 +1,14 @@
-using DentalClinic.Application.Identity;
 using DentalClinic.Domain.Doctors;
 
 namespace DentalClinic.Application.Appointments;
 
-internal sealed class AppointmentAvailabilityQuery(IAppointmentStore store, IPermissionService permissions) : IAppointmentAvailabilityQuery
+internal sealed class AppointmentAvailabilityQuery(IAppointmentStore store, AppointmentAccess access) : IAppointmentAvailabilityQuery
 {
     public async Task<IReadOnlyCollection<AvailabilitySlot>> GetAsync(
         DoctorAvailabilityQuery query, CancellationToken cancellationToken)
     {
-        await permissions.EnsurePermissionAsync(Permissions.AppointmentsView, cancellationToken);
+        var visibleDoctor = await access.VisibleDoctorAsync(cancellationToken);
+        if (visibleDoctor.HasValue && visibleDoctor.Value != query.DoctorProfileId) return [];
         if (query.DurationMinutes is < 5 or > 480)
             throw AppointmentRules.Error(nameof(query.DurationMinutes), "Duration must be between 5 and 480 minutes.");
         var doctor = await store.FindDoctorAsync(query.DoctorProfileId, cancellationToken);

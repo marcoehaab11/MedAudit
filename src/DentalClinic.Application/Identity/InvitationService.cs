@@ -33,7 +33,8 @@ internal sealed class InvitationService(
             status == AdminInvitationStatus.Pending ? account.Invitation.Email : null,
             status == AdminInvitationStatus.Pending ? account.Invitation.Role : null,
             status == AdminInvitationStatus.Pending ? account.Invitation.ExpiresAt : null,
-            account.HasPassword);
+            account.HasPassword,
+            status == AdminInvitationStatus.Pending ? account.Invitation.TenantId : null);
     }
 
     private static InvitationPreviewState Map(AdminInvitationStatus status) => status switch
@@ -98,7 +99,7 @@ internal sealed class InvitationService(
             account.Invitation.UserId,
             clock.UtcNow,
             null));
-        await store.SaveForTenantAsync(account.Invitation.TenantId, cancellationToken);
+        await store.SaveAcceptedInvitationAsync(account.Invitation.TenantId, account.Invitation.Id, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return true;
     }

@@ -11,8 +11,15 @@ public sealed class DatabaseAccessScope
     internal Guid? CreatedAppointmentId { get; private set; }
     internal Guid? CreatedPatientId { get; private set; }
     internal Guid? CreatedInquiryId { get; private set; }
+    internal Guid? AcceptedInvitationId { get; private set; }
 
     public IDisposable Authentication() => Enter("identity");
+    internal IDisposable RecordInvitationAcceptance(Guid invitationId)
+    {
+        var restore = Enter("identity");
+        AcceptedInvitationId = invitationId;
+        return restore;
+    }
     public IDisposable Onboarding() => Enter("onboarding");
     public IDisposable BranchAdministration() => Enter("branches");
     public IDisposable MailQueue() => Enter("mail");
@@ -35,9 +42,10 @@ public sealed class DatabaseAccessScope
 
     private Restore Enter(string purpose)
     {
-        var previous = (Purpose, PublicSlug, ManagementHash, PatientPhone, IdempotencyKey, CreatedAppointmentId, CreatedPatientId, CreatedInquiryId);
+        var previous = (Purpose, PublicSlug, ManagementHash, PatientPhone, IdempotencyKey, CreatedAppointmentId, CreatedPatientId, CreatedInquiryId, AcceptedInvitationId);
         Purpose = purpose;
-        return new Restore(() => (Purpose, PublicSlug, ManagementHash, PatientPhone, IdempotencyKey, CreatedAppointmentId, CreatedPatientId, CreatedInquiryId) = previous);
+        AcceptedInvitationId = null;
+        return new Restore(() => (Purpose, PublicSlug, ManagementHash, PatientPhone, IdempotencyKey, CreatedAppointmentId, CreatedPatientId, CreatedInquiryId, AcceptedInvitationId) = previous);
     }
 
     private sealed class Restore(Action restore) : IDisposable

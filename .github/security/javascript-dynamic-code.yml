@@ -1,0 +1,11 @@
+rules:
+  - id: planora-dynamic-javascript
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Avoid evaluating JavaScript from text. Pass a function to timers and parse JSON as data.
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: new Function(...)
+      - pattern: Function(...)
+      - pattern: setTimeout("...", ...)
+      - pattern: setInterval("...", ...)

@@ -10,7 +10,16 @@ import { FinanceNavComponent } from './finance-nav.component';
   <section class="panel"><a routerLink="/dashboard">{{ t('Overview', 'نظرة عامة') }}</a>
     <h1>{{ t('My recorded compensation', 'مستحقاتي المسجلة') }}</h1>
     @if (error()) { <p role="alert">{{ error() }}</p> }
-    @if (data(); as value) { @for (balance of value.byCurrency || []; track balance.currency) { <h2>{{ format(balance.total, balance.currency) }}</h2> } @empty { <h2>{{ format(value.total, value.currency) }}</h2> }<p>{{ value.treatmentCount }} {{ t('procedures with recorded compensation', 'إجراءات لها مستحقات مسجلة') }}</p>
+    @if (data(); as value) {
+      @for (balance of value.byCurrency?.length ? value.byCurrency : [value]; track balance.currency) {
+        <h2>{{ format(balance.total, balance.currency) }}</h2>
+        <dl>
+          <dt>{{ t('Recorded commission', 'العمولة المسجلة') }}</dt><dd>{{ format(balance.commission ?? balance.total, balance.currency) }}</dd>
+          <dt>{{ t('Pay for approved work days', 'مستحقات الأيام المعتمدة') }} ({{ balance.approvedDays ?? 0 }})</dt>
+          <dd>{{ format(balance.dailyPay ?? 0, balance.currency) }}</dd>
+        </dl>
+      }
+      <p>{{ value.treatmentCount }} {{ t('procedures with recorded compensation', 'إجراءات لها مستحقات مسجلة') }}</p>
       <p>{{ t('Total recorded compensation. Transfers to the doctor are not tracked here.', 'إجمالي المستحقات المسجلة. التحويلات المدفوعة للدكتور لا يتم تسجيلها في هذه الصفحة.') }}</p>
     } @else if (!error()) { <p>{{ t('Loading…', 'جارٍ التحميل…') }}</p> }
   </section>`, styles: [`.panel { padding: 1.5rem; background: white; border: 1px solid #e2e8f0; border-radius: .75rem; }`]})

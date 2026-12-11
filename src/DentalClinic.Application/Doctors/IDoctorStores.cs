@@ -34,6 +34,7 @@ public interface IDoctorScheduleStore
 
 public interface IDoctorCompensationStore
 {
+    Task<string> ClinicTimeZoneAsync(CancellationToken cancellationToken);
     Task<IDoctorTransaction> BeginTransactionAsync(CancellationToken cancellationToken);
     Task<DoctorProfile?> FindDoctorAsync(Guid id, CancellationToken cancellationToken);
     Task<IReadOnlyCollection<DoctorCompensation>> GetHistoryAsync(Guid doctorProfileId, bool tracking, CancellationToken cancellationToken);

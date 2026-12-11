@@ -709,7 +709,7 @@ export class TreatmentCatalogPageComponent implements OnInit {
 
   addPriceTier(nameEn = '', nameAr = '', price = 0, notes = '') {
     const tierForm = this.fb.group({
-      id: [String(Date.now() + Math.random())],
+      id: [crypto.randomUUID()],
       nameEn: [nameEn, Validators.required],
       nameAr: [nameAr, Validators.required],
       price: [price, [Validators.required, Validators.min(0)]],

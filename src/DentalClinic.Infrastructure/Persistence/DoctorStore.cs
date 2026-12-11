@@ -98,6 +98,9 @@ internal sealed class DoctorStore(ApplicationDbContext context) :
     public void AddRange(IEnumerable<DoctorSchedule> periods) => context.DoctorSchedules.AddRange(periods);
     public void RemoveRange(IEnumerable<DoctorSchedule> periods) => context.DoctorSchedules.RemoveRange(periods);
 
+    public Task<string> ClinicTimeZoneAsync(CancellationToken cancellationToken) =>
+        context.TenantConfigurations.AsNoTracking().Select(x => x.TimeZone).SingleAsync(cancellationToken);
+
     public async Task<IReadOnlyCollection<DoctorCompensation>> GetHistoryAsync(Guid doctorProfileId, bool tracking, CancellationToken cancellationToken)
     {
         var query = context.DoctorCompensations.Where(x => x.DoctorProfileId == doctorProfileId);

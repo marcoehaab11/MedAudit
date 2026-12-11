@@ -15,6 +15,46 @@ namespace DentalClinic.IntegrationTests;
 public sealed partial class DentalWorkflowTests
 {
     [Fact]
+    public async Task ApprovedDoctorDaysAreRecordedOnceAtTheirHistoricalRate()
+    {
+        var token = CancellationToken.None;
+        await using var test = await CreateContextAsync();
+        var clinic = await CreateClinicAsync(test, "work-days", "admin@work-days.example");
+        await AcceptAsync(test, "admin@work-days.example");
+        SetActor(test, clinic);
+        await using var scope = test.Provider.CreateAsyncScope();
+        var services = scope.ServiceProvider;
+        var compensation = services.GetRequiredService<IDoctorCompensationService>();
+        var finance = services.GetRequiredService<IFinanceStore>();
+        var users = services.GetRequiredService<IUserManagementService>();
+        var doctorRole = (await users.GetRolesAsync(token)).Single(role => role.Name == SystemRoleDefinitions.Doctor);
+        var userId = await users.CreateUserAsync(new("Daily doctor", "doctor@work-days.example", "CreateAccount123!",
+            "+201001234567", [doctorRole.Id], DoctorSpecialty: "Dentistry", DoctorCommission: 30, DoctorDailyRate: 500), token);
+        var doctorId = (await users.GetUserAsync(userId, token))!.DoctorProfileId!.Value;
+        var session = await services.GetRequiredService<IAuthenticationService>()
+            .LoginAsync(new("doctor@work-days.example", "CreateAccount123!"), token);
+        Assert.Equal(userId, session?.UserId);
+
+        Assert.Empty((await compensation.GetApprovedWorkDaysAsync(doctorId, token))!);
+        Assert.Equal(0, (await finance.DoctorDuesAsync([doctorId], token))[doctorId].Total);
+        Assert.True(await compensation.ApproveWorkDayAsync(doctorId, Monday, token));
+        Assert.False(await compensation.ApproveWorkDayAsync(doctorId, Monday, token));
+        await Assert.ThrowsAsync<FluentValidation.ValidationException>(() =>
+            compensation.ApproveWorkDayAsync(doctorId, Monday.AddDays(1), token));
+
+        await compensation.UpdateAsync(new(doctorId,
+            new(CompensationType.DailyRateAndPercentage, 800, 30, Monday.AddDays(1), null)), token);
+        var approved = Assert.Single((await compensation.GetApprovedWorkDaysAsync(doctorId, token))!);
+        Assert.Equal(500, approved.DailyRate);
+        var dues = (await finance.DoctorDuesAsync([doctorId], token))[doctorId];
+        Assert.Equal(500, dues.Total);
+        Assert.Equal(500, dues.DailyPay);
+        Assert.Equal(0, dues.Commission);
+        Assert.Equal(0, dues.TreatmentCount);
+        Assert.Equal(1, dues.ApprovedDays);
+    }
+
+    [Fact]
     public async Task RevenueSummaryUsesAllMatchingRowsAndGroupsByCatalogService()
     {
         await using var test = await CreateContextAsync();

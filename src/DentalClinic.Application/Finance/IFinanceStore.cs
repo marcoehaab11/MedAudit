@@ -10,6 +10,8 @@ public interface IFinanceStore
     Task<IReadOnlyDictionary<Guid, DoctorDues>> DoctorDuesAsync(IReadOnlyCollection<Guid> ids, CancellationToken token);
     Task<FinanceDoctorRule?> CompensationRuleByIdAsync(Guid id, CancellationToken token);
     Task<DoctorDues?> MyDuesAsync(Guid userId, CancellationToken token);
+    Task<IReadOnlyCollection<ApprovedDoctorWorkDay>> ApprovedWorkDaysAsync(Guid doctorId, CancellationToken token);
+    Task<bool> WorkDayApprovedAsync(Guid doctorId, DateOnly workDate, CancellationToken token);
     Task<IReadOnlyCollection<BillingQueueItem>> BillingQueueAsync(CancellationToken token);
     Task<FinanceRange> ResolveRangeAsync(FinanceDateFilter filter, CancellationToken token);
     Task<string> CurrencyAsync(CancellationToken token);

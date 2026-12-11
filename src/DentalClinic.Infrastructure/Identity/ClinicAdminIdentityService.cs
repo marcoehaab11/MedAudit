@@ -23,16 +23,24 @@ internal sealed class ClinicAdminIdentityService(
         return await CreateInvitedUserAsync(tenantId, email, cancellationToken);
     }
 
-    public async Task<IdentityAccountLink> CreateInvitedUserAsync(Guid tenantId, string email, CancellationToken cancellationToken)
+    public Task<IdentityAccountLink> CreateInvitedUserAsync(Guid tenantId, string email, CancellationToken cancellationToken) =>
+        PrepareInvitationAsync(tenantId, email, existingOnly: false, cancellationToken);
+
+    public Task<IdentityAccountLink> LinkExistingUserAsync(Guid tenantId, string email, CancellationToken cancellationToken) =>
+        PrepareInvitationAsync(tenantId, email, existingOnly: true, cancellationToken);
+
+    private async Task<IdentityAccountLink> PrepareInvitationAsync(Guid tenantId, string email, bool existingOnly, CancellationToken cancellationToken)
     {
         using var databaseAccess = context.Access.Authentication();
         cancellationToken.ThrowIfCancellationRequested();
         var existing = await userManager.FindByEmailAsync(email);
+        if (existingOnly && (existing is null || existing.IsPlatformAdmin || !await userManager.HasPasswordAsync(existing)))
+            throw new ValidationException([new ValidationFailure("Email", "No active Planora account was found for this email.")]);
         if (existing is not null)
         {
             if (existing.IsPlatformAdmin || await context.ClinicUsers.IgnoreQueryFilters()
                     .AnyAsync(x => x.TenantId == tenantId && x.IdentityUserId == existing.Id, cancellationToken))
-                throw new ValidationException([new ValidationFailure("Email", "This account cannot be invited to this clinic.")]);
+                throw new ValidationException([new ValidationFailure("Email", "This account already belongs to this branch or has an invitation.")]);
             var target = await context.Tenants.AsNoTracking().SingleAsync(x => x.Id == tenantId, cancellationToken);
             var clinicId = target.ParentClinicId ?? target.Id;
             var activeSibling = await (from member in context.ClinicUsers.IgnoreQueryFilters().AsNoTracking()

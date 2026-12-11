@@ -57,6 +57,11 @@ internal sealed class UserManagementService(
         }
 
         var roles = await ValidateAssignableRolesAsync(command.RoleIds, cancellationToken);
+        if (command.DoctorDailyRate is < 0 or > 9_999_999_999_999_999.99m ||
+            command.DoctorDailyRate is decimal dailyRate && decimal.Round(dailyRate, 2) != dailyRate)
+            throw Validation(nameof(command.DoctorDailyRate), "Enter a non-negative daily rate with at most two decimal places.");
+        if (command.DoctorDailyRate is > 0 && !command.DoctorCommission.HasValue)
+            throw Validation(nameof(command.DoctorCommission), "Enter a commission percentage when setting a daily rate.");
         if (command.DoctorCommission.HasValue)
         {
             await permissions.EnsurePermissionAsync(Permissions.DoctorsManageCompensation, cancellationToken);
@@ -87,7 +92,10 @@ internal sealed class UserManagementService(
             {
                 var zone = TimeZoneInfo.FindSystemTimeZoneById(await store.ClinicTimeZoneAsync(cancellationToken));
                 var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, zone).DateTime);
-                var rule = new DoctorCompensation(tenantId, doctor.Id, CompensationType.Percentage, null,
+                var hasDailyRate = command.DoctorDailyRate is > 0;
+                var rule = new DoctorCompensation(tenantId, doctor.Id,
+                    hasDailyRate ? CompensationType.DailyRateAndPercentage : CompensationType.Percentage,
+                    hasDailyRate ? command.DoctorDailyRate : null,
                     percentage, today, null, now, command.CommissionBasis);
                 store.AddDoctorCompensation(rule);
                 AddAudit(PlatformAuditAction.DoctorCompensationCreated, nameof(DoctorCompensation), rule.Id, now);
@@ -110,15 +118,17 @@ internal sealed class UserManagementService(
         var normalizedEmail = command.Email.Trim().ToUpperInvariant();
         if (await store.ClinicEmailExistsAsync(normalizedEmail, cancellationToken))
         {
-            throw Validation("Email", "The invitation could not be created for this email.");
+            throw Validation("Email", "This account already belongs to this branch or has an invitation.");
         }
 
         var roles = await ValidateAssignableRolesAsync(command.RoleIds, cancellationToken);
         if (command.Permissions is not null) await EnsurePermissionsAssignableAsync(command.Permissions, cancellationToken);
         var now = clock.UtcNow;
         await using var transaction = await store.BeginTransactionAsync(cancellationToken);
-        var account = await credentials.CreateInvitedUserAsync(
-            tenantId, command.Email.Trim().ToLowerInvariant(), cancellationToken);
+        var email = command.Email.Trim().ToLowerInvariant();
+        var account = command.ExistingAccountOnly
+            ? await credentials.LinkExistingUserAsync(tenantId, email, cancellationToken)
+            : await credentials.CreateInvitedUserAsync(tenantId, email, cancellationToken);
         var userId = account.MembershipId;
         var user = new ClinicUser(userId, tenantId, command.DisplayName, command.Phone, now, account.IdentityUserId);
         store.AddUser(user);
@@ -145,7 +155,7 @@ internal sealed class UserManagementService(
         store.AddInvitation(invitation);
         AddAudit(PlatformAuditAction.UserInvited, nameof(ClinicUser), userId, now);
         await store.SaveChangesAsync(cancellationToken);
-        await notifier.SendAsync(
+        await notifier.SendBranchInvitationAsync(
             invitation.Id,
             invitation.Email,
             token,
@@ -405,9 +415,17 @@ internal sealed class UserManagementService(
             errors.Add(new("Email", "A valid email address is required."));
         if (string.IsNullOrWhiteSpace(command.Password) || command.Password.Length < 6)
             errors.Add(new("Password", "Password must be at least 6 characters."));
-        if (command.Phone?.Trim().Length > 50) errors.Add(new("Phone", "Phone cannot exceed 50 characters."));
+        if (!ValidPhone(command.Phone)) errors.Add(new("Phone", "Enter a valid phone number with 10 to 15 digits."));
         if (command.RoleIds == null || command.RoleIds.Count == 0) errors.Add(new("RoleIds", "At least one role is required."));
         if (errors.Count > 0) throw new ValidationException(errors);
+    }
+
+    private static bool ValidPhone(string? phone)
+    {
+        if (string.IsNullOrWhiteSpace(phone)) return true;
+        var value = phone.Trim().TrimStart('+');
+        return phone.Length <= 50 && value.Count(char.IsDigit) is >= 10 and <= 15 &&
+            value.All(c => char.IsDigit(c) || c is ' ' or '-' or '(' or ')' or '.');
     }
 
     private static void ValidateInvite(InviteUserCommand command)

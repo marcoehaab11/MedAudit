@@ -31,6 +31,25 @@ public sealed class FinanceDomainTests
     [Fact]
     public void FixedSalaryIsNotAllocatedToTreatment()
     { var rule = new FinanceDoctorRule(Guid.NewGuid(), CompensationType.FixedSalary, 10000, null, new(2026, 1, 1), null); Assert.Equal(0, new DoctorCompensationCalculator().Calculate(rule, 1000).Amount); }
+
+    [Theory]
+    [InlineData(CommissionBasis.TreatmentValue)]
+    [InlineData(CommissionBasis.AmountPaid)]
+    public void DailyRateIsRecordedIndependentlyOfCommission(CommissionBasis basis)
+    {
+        var doctor = Guid.NewGuid();
+        var workDate = DateOnly.FromDateTime(Now.UtcDateTime);
+        var rule = new FinanceDoctorRule(Guid.NewGuid(), CompensationType.DailyRateAndPercentage, 500, 30, workDate, null, basis);
+        var commission = new DoctorCompensationCalculator().Calculate(rule, 1000);
+        var dailyCost = new DoctorCompensationCost(Tenant, doctor, workDate, rule.FixedAmount!.Value, "EGP", rule.Id, User, Now, Now);
+
+        Assert.Equal(300, commission.Amount);
+        Assert.Equal(500, dailyCost.Amount);
+        Assert.Equal(workDate, dailyCost.WorkDate);
+        Assert.Equal(User, dailyCost.ApprovedByUserId);
+        Assert.Null(dailyCost.TreatmentId);
+        Assert.Null(dailyCost.PaymentId);
+    }
     [Fact]
     public void PostedRecordsExposeNoMutationOrDeletionMethods()
     { var types = new[] { typeof(Revenue), typeof(Payment), typeof(Expense), typeof(DoctorCompensationCost), typeof(FinancialTransaction) }; Assert.All(types, t => Assert.DoesNotContain(t.GetMethods(), m => m.DeclaringType == t && m.IsPublic && !m.IsSpecialName)); }

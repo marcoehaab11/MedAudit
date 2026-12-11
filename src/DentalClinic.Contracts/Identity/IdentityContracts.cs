@@ -10,13 +10,14 @@ public sealed record CreateUserRequest(
     string? Phone,
     IReadOnlyCollection<Guid> RoleIds,
     IReadOnlyCollection<string>? Permissions = null, string? DoctorSpecialty = null,
-    decimal? DoctorCommission = null, int CommissionBasis = 0);
+    decimal? DoctorCommission = null, int CommissionBasis = 0, decimal? DoctorDailyRate = null);
 public sealed record InviteUserRequest(
     string DisplayName,
     string Email,
     string? Phone,
     IReadOnlyCollection<Guid> RoleIds,
-    IReadOnlyCollection<string>? Permissions = null);
+    IReadOnlyCollection<string>? Permissions = null,
+    bool ExistingAccountOnly = false);
 public sealed record UpdateUserRequest(string DisplayName, string? Phone);
 public sealed record AssignUserRolesRequest(IReadOnlyCollection<Guid> RoleIds);
 public sealed record SetUserPermissionsRequest(IReadOnlyCollection<string>? Permissions);

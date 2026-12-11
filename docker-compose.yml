@@ -6,7 +6,7 @@ services:
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-meddentist}
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
     ports:
       - "127.0.0.1:5432:5432"
     volumes:
@@ -39,7 +39,7 @@ services:
     environment: &backend-environment
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Production}
       ASPNETCORE_HTTP_PORTS: 8080
-      ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=meddentist_app;Password=${DATABASE_APP_PASSWORD:?DATABASE_APP_PASSWORD must be set}
+      ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=meddentist_app;Password=${DATABASE_APP_PASSWORD:?DATABASE_APP_PASSWORD must be set};Maximum Pool Size=${DATABASE_API_MAX_POOL_SIZE:-48}
       ConnectionStrings__Redis: redis:6379,abortConnect=false
       RateLimiting__KeySecret: ${RATE_LIMIT_KEY_SECRET:?RATE_LIMIT_KEY_SECRET must be set}
       RateLimiting__TrustedProxies: 172.30.74.10
@@ -76,7 +76,9 @@ services:
     build:
       context: .
       dockerfile: src/DentalClinic.PlatformAdmin/Dockerfile
-    environment: *backend-environment
+    environment:
+      <<: *backend-environment
+      ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=meddentist_app;Password=${DATABASE_APP_PASSWORD:?DATABASE_APP_PASSWORD must be set};Maximum Pool Size=${DATABASE_ADMIN_MAX_POOL_SIZE:-12}
     volumes:
       - data-protection-keys:/app/data-protection-keys
     depends_on:
@@ -96,7 +98,7 @@ services:
       dockerfile: src/DentalClinic.Worker/Dockerfile
     environment:
       <<: *backend-environment
-      ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=meddentist_jobs;Password=${DATABASE_WORKER_PASSWORD:?DATABASE_WORKER_PASSWORD must be set}
+      ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=meddentist_jobs;Password=${DATABASE_WORKER_PASSWORD:?DATABASE_WORKER_PASSWORD must be set};Maximum Pool Size=${DATABASE_WORKER_MAX_POOL_SIZE:-14}
     volumes:
       - data-protection-keys:/app/data-protection-keys
     depends_on:

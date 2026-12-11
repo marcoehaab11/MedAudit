@@ -2,6 +2,7 @@ import { Component, OnInit, signal, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
+import type { Observable } from 'rxjs';
 import {
   PublicBookingApiService,
   PublicBookingConfirmationDto,
@@ -67,7 +68,7 @@ export class BookingConfirmationComponent implements OnInit {
     });
   }
 
-  private runAction(request: import('rxjs').Observable<PublicBookingConfirmationDto>, message: string): void {
+  private runAction(request: Observable<PublicBookingConfirmationDto>, message: string): void {
     this.actionBusy.set(true); this.actionMessage.set('');
     request.subscribe({
       next: data => { this.confirmation.set(data); this.actionBusy.set(false); this.actionMessage.set(message); this.slots.set([]); },

@@ -46,7 +46,8 @@ public sealed partial class MonthlyFinancialReportIssuer(ApplicationDbContext db
             .OrderBy(x => x.Id)
             .Select(x => new
             {
-                x.Id, x.Name,
+                x.Id,
+                x.Name,
                 Currency = db.TenantConfigurations.IgnoreQueryFilters().Where(c => c.TenantId == x.Id)
                     .Select(c => c.Currency).FirstOrDefault() ?? x.Currency,
                 Zone = db.TenantConfigurations.IgnoreQueryFilters().Where(c => c.TenantId == x.Id)
@@ -92,9 +93,17 @@ public sealed partial class MonthlyFinancialReportIssuer(ApplicationDbContext db
             var pdf = await PrintPdfAsync(html, token);
             db.MonthlyFinancialReports.Add(new()
             {
-                ClinicId = clinic.Id, TenantId = branchId ?? clinic.Id, BranchId = branchId, BranchName = branchName,
-                IncludedBranches = included, Month = month, IssuedAt = now, Currency = currency,
-                TotalsJson = JsonSerializer.Serialize(data.Totals), Html = html, Pdf = pdf
+                ClinicId = clinic.Id,
+                TenantId = branchId ?? clinic.Id,
+                BranchId = branchId,
+                BranchName = branchName,
+                IncludedBranches = included,
+                Month = month,
+                IssuedAt = now,
+                Currency = currency,
+                TotalsJson = JsonSerializer.Serialize(data.Totals),
+                Html = html,
+                Pdf = pdf
             });
         }
 
@@ -131,7 +140,9 @@ public sealed partial class MonthlyFinancialReportIssuer(ApplicationDbContext db
             await File.WriteAllTextAsync(source, html, token);
             var settings = new ProcessStartInfo(executable)
             {
-                CreateNoWindow = true, UseShellExecute = false, RedirectStandardError = true,
+                CreateNoWindow = true,
+                UseShellExecute = false,
+                RedirectStandardError = true,
                 RedirectStandardOutput = true,
             };
             foreach (var argument in new[]

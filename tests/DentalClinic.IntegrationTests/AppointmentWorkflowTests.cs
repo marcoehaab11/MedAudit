@@ -181,11 +181,14 @@ public sealed class AppointmentWorkflowTests(PlatformPostgresFixture fixture)
             Assert.NotNull(await queries.GetAsync(appointmentA, CancellationToken.None));
             Assert.Null(await queries.GetAsync(appointmentB, CancellationToken.None));
             Assert.Single((await queries.SearchAsync(new AppointmentSearchQuery(Monday, Monday), CancellationToken.None)).Page.Items);
-            Assert.Empty(await scope.ServiceProvider.GetRequiredService<IAppointmentAvailabilityQuery>()
-                .GetAsync(new DoctorAvailabilityQuery(doctorB.ProfileId, Monday, 30), CancellationToken.None));
+            var availability = scope.ServiceProvider.GetRequiredService<IAppointmentAvailabilityQuery>();
+            Assert.NotEmpty(await availability.GetAsync(new DoctorAvailabilityQuery(doctorA.ProfileId, Monday, 30), CancellationToken.None));
+            Assert.Empty(await availability.GetAsync(new DoctorAvailabilityQuery(doctorB.ProfileId, Monday, 30), CancellationToken.None));
+            var ownBooking = await scope.ServiceProvider.GetRequiredService<ICreateAppointment>().ExecuteAsync(
+                Command(patient, doctorA.ProfileId, new TimeOnly(12, 0)), CancellationToken.None);
+            Assert.NotNull(await queries.GetAsync(ownBooking, CancellationToken.None));
             await Assert.ThrowsAsync<ForbiddenAccessException>(() => scope.ServiceProvider
-                .GetRequiredService<ICreateAppointment>().ExecuteAsync(
-                    Command(patient, doctorA.ProfileId, new TimeOnly(12, 0)), CancellationToken.None));
+                .GetRequiredService<IAppointmentLifecycle>().StartAsync(appointmentB, CancellationToken.None));
         }
 
         SetActor(test, beta);
@@ -204,7 +207,7 @@ public sealed class AppointmentWorkflowTests(PlatformPostgresFixture fixture)
     }
 
     [Fact]
-    public async Task ReceptionistAndDoctorReceiveLeastPrivilegeWorkflowAccess()
+    public async Task ReceptionistCanStartAnAppointmentAndAssignedDoctorCanCompleteIt()
     {
         await using var test = await CreateContextAsync();
         var clinic = await CreateClinicAsync(test, "appointment-roles", "admin@appointment-roles.example");
@@ -224,14 +227,13 @@ public sealed class AppointmentWorkflowTests(PlatformPostgresFixture fixture)
             var lifecycle = scope.ServiceProvider.GetRequiredService<IAppointmentLifecycle>();
             Assert.True(await lifecycle.ConfirmAsync(appointmentId, CancellationToken.None));
             Assert.True(await lifecycle.CheckInAsync(appointmentId, CancellationToken.None));
-            await Assert.ThrowsAsync<ForbiddenAccessException>(() => lifecycle.StartAsync(appointmentId, CancellationToken.None));
+            Assert.True(await lifecycle.StartAsync(appointmentId, CancellationToken.None));
         }
 
         test.User.UserId = doctor.UserId;
         await using (var scope = test.Provider.CreateAsyncScope())
         {
             var lifecycle = scope.ServiceProvider.GetRequiredService<IAppointmentLifecycle>();
-            Assert.True(await lifecycle.StartAsync(appointmentId, CancellationToken.None));
             Assert.True(await lifecycle.CompleteAsync(appointmentId, CancellationToken.None));
         }
     }

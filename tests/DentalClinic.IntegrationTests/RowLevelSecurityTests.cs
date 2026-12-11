@@ -1,4 +1,6 @@
 using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -10,6 +12,7 @@ using DentalClinic.Application.Identity;
 using DentalClinic.Domain.Identity;
 using DentalClinic.Domain.Notifications;
 using DentalClinic.Domain.Patients;
+using DentalClinic.Domain.Platform;
 using DentalClinic.Domain.Tenancy;
 using DentalClinic.Domain.Doctors;
 using DentalClinic.Domain.Treatments;
@@ -228,6 +231,36 @@ public sealed partial class RowLevelSecurityTests(RowSecurityDatabase database) 
     }
 
     [Fact]
+    public async Task ExistingAccountAcceptsBranchInvitationAndAuditsItWithRestrictedLogin()
+    {
+        var tenant = new CurrentTenant();
+        tenant.Set(database.TenantB);
+        var options = new DbContextOptionsBuilder<ApplicationDbContext>().UseNpgsql(database.OwnerConnection).Options;
+        await using var owner = new ApplicationDbContext(options, tenant);
+        var now = DateTimeOffset.UtcNow;
+        var member = new ClinicUser(Guid.NewGuid(), database.TenantB, "Invited member", null, UserStatus.Invited, now, database.IdentityA);
+        var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+        var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
+        var invite = new AdminInvitation(database.TenantB, member.Id, $"{database.MemberA}@example.invalid",
+            SystemRoleDefinitions.Receptionist, hash, now.AddHours(1), now);
+        owner.ClinicUsers.Add(member);
+        owner.AdminInvitations.Add(invite);
+        await owner.SaveChangesAsync();
+
+        await using var app = await database.HttpAppAsync();
+        using var client = app.GetTestClient();
+        client.DefaultRequestHeaders.Add("X-App-Request", "1");
+        var payload = new { token, password = "Password123!", confirmPassword = "Password123!" };
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/auth/invitations/accept", payload)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/auth/invitations/accept", payload)).StatusCode);
+
+        var audit = await owner.PlatformAuditLogs.AsNoTracking()
+            .Where(x => x.TenantId == database.TenantB && x.UserId == member.Id)
+            .OrderBy(x => x.Action).Select(x => x.Action).ToArrayAsync();
+        Assert.Equal(new[] { PlatformAuditAction.InvitationAccepted, PlatformAuditAction.UserActivated }, audit);
+    }
+
+    [Fact]
     public async Task PublicPhoneNumberCannotReadOrAttachAnExistingMedicalFile()
     {
         await using var app = await database.HttpAppAsync();
@@ -332,15 +365,23 @@ public sealed partial class RowLevelSecurityTests(RowSecurityDatabase database) 
     }
 
     [Fact]
-    public async Task All92TablesAreForcedAndRuntimeCannotOwnOrBypassThem()
+    public async Task ApplicationTablesAreForcedAndRuntimeCannotOwnOrBypassThem()
     {
         await DatabaseSecurityBootstrap.VerifyRuntimeAsync(database.Services);
         await using var connection = new NpgsqlConnection(database.OwnerConnection);
         await connection.OpenAsync();
-        await using var command = new NpgsqlCommand("SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind='r' AND c.relrowsecurity AND c.relforcerowsecurity", connection);
-        Assert.Equal(92L, await command.ExecuteScalarAsync());
-        command.CommandText = "SELECT count(*) FROM pg_policies WHERE schemaname='public'";
-        Assert.Equal(378L, await command.ExecuteScalarAsync());
+        await using var command = new NpgsqlCommand("""
+            SELECT c.relname::text
+            FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relname <> '__EFMigrationsHistory'
+                AND (NOT c.relrowsecurity OR NOT c.relforcerowsecurity OR
+                    NOT EXISTS (SELECT 1 FROM pg_policy p WHERE p.polrelid = c.oid))
+            ORDER BY c.relname
+            """, connection);
+        await using var reader = await command.ExecuteReaderAsync();
+        var unprotectedTables = new List<string>();
+        while (await reader.ReadAsync()) unprotectedTables.Add(reader.GetString(0));
+        Assert.Empty(unprotectedTables);
     }
 
     [Fact]

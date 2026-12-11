@@ -77,6 +77,8 @@ public sealed class ClinicManagementAuthorizationTests
     }
     private sealed class StubCredentials : IIdentityCredentialService
     {
+        public Task<IdentityAccountLink> LinkExistingUserAsync(Guid tenantId, string email, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
         public Task<IdentityAccountLink> CreateInvitedUserAsync(Guid tenantId, string email, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
         public Task<Guid> CreateUserWithPasswordAsync(Guid tenantId, string email, string password, CancellationToken cancellationToken) =>
