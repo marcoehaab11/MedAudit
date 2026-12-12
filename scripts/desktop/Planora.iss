@@ -18,7 +18,7 @@ ArchitecturesAllowed=x64os
 ArchitecturesInstallIn64BitMode=x64os
 MinVersion=10.0.19044
 OutputBaseFilename=Planora-Desktop-Setup-x64
-Compression=lzma2/max
+Compression=lzma2/normal
 SolidCompression=yes
 CloseApplications=yes
 RestartApplications=no
@@ -29,8 +29,8 @@ Source: "{#Payload}\launcher\*"; DestDir: "{app}"; Flags: ignoreversion recurses
 Source: "{#Payload}\api\*"; DestDir: "{app}\api"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#Payload}\postgres\*"; DestDir: "{app}\postgres"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#Payload}\desktop-public.pem"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#Payload}\vc_redist.x64.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall
-Source: "{#Payload}\MicrosoftEdgeWebView2RuntimeInstallerX64.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall
+Source: "{#Payload}\vc_redist.x64.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall nocompression
+Source: "{#Payload}\MicrosoftEdgeWebView2RuntimeInstallerX64.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall nocompression
 
 [Icons]
 Name: "{group}\Planora Desktop"; Filename: "{app}\Planora.Desktop.exe"; WorkingDir: "{app}"

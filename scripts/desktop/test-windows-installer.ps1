@@ -71,8 +71,15 @@ finally { $key.Dispose() }
 $setup = Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot '../../src/Planora.Desktop/obj/setup') -Filter 'Planora-Desktop-Setup-x64.exe' -Recurse -File |
     Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
 $target = Join-Path $inputs 'installed'
-$install = Start-Process -FilePath $setup.FullName -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$target`"" -WindowStyle Hidden -Wait -PassThru
-if ($install.ExitCode -ne 0) { throw "Planora setup exited with code $($install.ExitCode)." }
+$setupLog = Join-Path $inputs 'setup.log'
+$install = Start-Process -FilePath $setup.FullName -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$target`" /LOG=`"$setupLog`"" -WindowStyle Hidden -Wait -PassThru
+if ($install.ExitCode -ne 0) {
+    if (Test-Path -LiteralPath $setupLog) {
+        Select-String -LiteralPath $setupLog -Pattern 'Exception message:|installation failed \(code |Could not start |Error creating file|Error copying file' |
+            Select-Object -Last 5 -ExpandProperty Line | Write-Host
+    }
+    throw "Planora setup exited with code $($install.ExitCode)."
+}
 
 foreach ($file in @('Planora.Desktop.exe', 'api/DentalClinic.Api.exe', 'api/wwwroot/index.html', 'postgres/bin/pg_ctl.exe', 'desktop-public.pem')) {
     if (!(Test-Path -LiteralPath (Join-Path $target $file) -PathType Leaf)) { throw "Installation is missing $file." }
