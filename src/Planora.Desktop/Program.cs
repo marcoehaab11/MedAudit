@@ -20,8 +20,27 @@ internal static class Program
 
         using var window = new Form { Text = "Planora Desktop", Width = 1240, Height = 800, MinimumSize = new Size(640, 480) };
         using var view = new WebView2 { Dock = DockStyle.Fill };
+        using var tools = new ToolStrip();
+        var licenseButton = new ToolStripButton("Desktop license") { Enabled = false };
+        tools.Items.Add(licenseButton);
         window.Controls.Add(view);
+        window.Controls.Add(tools);
         DesktopRuntime? runtime = null;
+        licenseButton.Click += (_, _) =>
+        {
+            if (runtime is null) return;
+            using var activation = new ActivationDialog(runtime.InstallationId);
+            if (activation.ShowDialog(window) != DialogResult.OK) return;
+            try
+            {
+                runtime.ImportLicense(activation.LicensePath);
+                MessageBox.Show(window, "License saved. Reopen Planora Desktop when ready to apply it.", "Planora");
+            }
+            catch (Exception)
+            {
+                MessageBox.Show(window, "The selected license could not be applied to this installation.", "Planora");
+            }
+        };
         var starting = false;
         window.FormClosing += (_, closing) => closing.Cancel = starting;
         window.Shown += async (_, _) =>
@@ -52,6 +71,7 @@ internal static class Program
                 view.CoreWebView2.NavigationStarting += (_, navigation) => navigation.Cancel = !runtime.OwnsAddress(navigation.Uri);
                 view.CoreWebView2.NewWindowRequested += (_, request) => request.Handled = true;
                 view.Source = runtime.Address;
+                licenseButton.Enabled = true;
                 window.Text = "Planora Desktop";
             }
             catch (Exception)

@@ -33,7 +33,20 @@ $installCompiler = Start-Process -FilePath $innoSetup -ArgumentList "/VERYSILENT
 if ($installCompiler.ExitCode -ne 0) { throw 'Inno Setup compiler installation failed.' }
 
 $key = [Security.Cryptography.ECDsa]::Create([Security.Cryptography.ECCurve+NamedCurves]::nistP256)
-try { [IO.File]::WriteAllText($publicKey, $key.ExportSubjectPublicKeyInfoPem()) }
+$license = Join-Path $inputs 'synthetic.license'
+$installationId = [guid]::NewGuid()
+$now = [DateTimeOffset]::UtcNow
+try {
+    [IO.File]::WriteAllText($publicKey, $key.ExportSubjectPublicKeyInfoPem())
+    $claims = @{
+        Version = 1; ClinicId = [guid]::NewGuid().ToString('D'); InstallationId = $installationId.ToString('D')
+        StartsAt = $now.AddMinutes(-5).ToString('O'); ExpiresAt = $now.AddHours(4).ToString('O')
+    } | ConvertTo-Json -Compress
+    $payload = [Text.Encoding]::UTF8.GetBytes($claims)
+    $signature = $key.SignData($payload, [Security.Cryptography.HashAlgorithmName]::SHA256)
+    $document = @{ Payload = [Convert]::ToBase64String($payload); Signature = [Convert]::ToBase64String($signature) } | ConvertTo-Json -Compress
+    [IO.File]::WriteAllText($license, $document)
+}
 finally { $key.Dispose() }
 
 & (Join-Path $PSScriptRoot 'build-installer.ps1') -ApiPayload $ApiPayload -PostgresBinaries (Join-Path $inputs 'pgsql') `
@@ -51,6 +64,7 @@ foreach ($file in @('Planora.Desktop.exe', 'api/DentalClinic.Api.exe', 'api/wwwr
 }
 & (Join-Path $target 'postgres/bin/postgres.exe') --version
 if ($LASTEXITCODE -ne 0) { throw 'Installed PostgreSQL executable could not run.' }
+& (Join-Path $PSScriptRoot 'test-native-runtime.ps1') -Installed $target -Scratch $inputs -License $license -InstallationId $installationId
 
 $uninstaller = Join-Path $target 'unins000.exe'
 $remove = Start-Process -FilePath $uninstaller -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -WindowStyle Hidden -Wait -PassThru

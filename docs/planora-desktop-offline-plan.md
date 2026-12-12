@@ -31,7 +31,7 @@
 
 في التطبيق السحابي، يظهر التنزيل وإصدار الترخيص في إعدادات العيادة لأدمن العيادة الرئيسية ذي الاشتراك الساري. تتوفر الميزات عند ضبط `DesktopDistribution:InstallerPath` و`DesktopDistribution:SigningKeyPath` على مسارات الخادم. مفتاح التوقيع الخاص يبقى على الخادم، وملف التثبيت يحتاج مفتاح التحقق العام فقط.
 
-يبني `scripts/desktop/build-installer.ps1` ملف `Planora-Desktop-Setup-x64.exe` من مخرجات `build-payload.ps1` وملفات PostgreSQL 17 على Windows، ونسختي Visual C++ وWebView2 للتثبيت دون اتصال، ومفتاح التحقق العام، وInno Setup Compiler. يثبت Setup الثنائيات داخل Program Files. يحتفظ برنامج التشغيل بقاعدة البيانات والترخيص في LocalAppData لحساب Windows المخصص للعيادة ويحمي بيانات اعتماد PostgreSQL باستخدام DPAPI. الإزالة تحتفظ بالبيانات المحلية. يستبدل التجديد الملف من نافذة طلب الترخيص اللي تظهر بعد الانتهاء. يجب توقيع إصدار العملاء وتجربة التثبيت والترقية والاسترجاع قبل اعتباره جاهزًا.
+يبني `scripts/desktop/build-installer.ps1` ملف `Planora-Desktop-Setup-x64.exe` من مخرجات `build-payload.ps1` وملفات PostgreSQL 17 على Windows، ونسختي Visual C++ وWebView2 للتثبيت دون اتصال، ومفتاح التحقق العام، وInno Setup Compiler. يثبت Setup الثنائيات داخل Program Files. يحتفظ برنامج التشغيل بقاعدة البيانات والترخيص في LocalAppData لحساب Windows المخصص للعيادة ويحمي بيانات اعتماد PostgreSQL باستخدام DPAPI. الإزالة تحتفظ بالبيانات المحلية. يستبدل التجديد الملف من زر ترخيص Desktop أو من نافذة التفعيل عند الانتهاء. يجب توقيع إصدار العملاء وتجربة التثبيت والترقية والاسترجاع قبل اعتباره جاهزًا.
 
 ## قبول الأجهزة الضعيفة
 

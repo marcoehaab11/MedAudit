@@ -41,7 +41,10 @@ public static class DependencyInjection
         var postgres = configuration.GetConnectionString("Postgres")
             ?? throw new InvalidOperationException("ConnectionStrings:Postgres is required.");
         var keyDirectory = configuration["DataProtection:KeyPath"] ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Planora", "keys");
-        services.AddDataProtection().SetApplicationName("Planora").PersistKeysToFileSystem(new DirectoryInfo(keyDirectory));
+        var protection = services.AddDataProtection().SetApplicationName(useLocalSessions ? "Planora.Desktop" : "Planora")
+            .PersistKeysToFileSystem(new DirectoryInfo(keyDirectory));
+        if (useLocalSessions && OperatingSystem.IsWindows())
+            protection.ProtectKeysWithDpapi();
         services.Configure<DataProtectionTokenProviderOptions>(options => options.TokenLifespan = TimeSpan.FromHours(1));
         services.AddScoped<PlatformMailService>();
         services.AddScoped<ClinicOnboardingService>();
