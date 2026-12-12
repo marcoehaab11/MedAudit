@@ -29,8 +29,8 @@ Source: "{#Payload}\launcher\*"; DestDir: "{app}"; Flags: ignoreversion recurses
 Source: "{#Payload}\api\*"; DestDir: "{app}\api"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#Payload}\postgres\*"; DestDir: "{app}\postgres"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#Payload}\desktop-public.pem"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#Payload}\vc_redist.x64.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall nocompression
-Source: "{#Payload}\MicrosoftEdgeWebView2RuntimeInstallerX64.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall nocompression
+Source: "{#Payload}\vc_redist.x64.exe"; Flags: dontcopy nocompression solidbreak
+Source: "{#Payload}\MicrosoftEdgeWebView2RuntimeInstallerX64.exe"; Flags: dontcopy nocompression solidbreak
 
 [Icons]
 Name: "{group}\Planora Desktop"; Filename: "{app}\Planora.Desktop.exe"; WorkingDir: "{app}"
@@ -53,10 +53,22 @@ begin
     and (Version <> '') and (Version <> '0.0.0.0');
 end;
 
+function HasVisualCppRuntime(): Boolean;
+var
+  Installed, Major, Minor: Cardinal;
+  RuntimeKey: String;
+begin
+  RuntimeKey := 'SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64';
+  Result := RegQueryDWordValue(HKLM64, RuntimeKey, 'Installed', Installed) and (Installed = 1)
+    and RegQueryDWordValue(HKLM64, RuntimeKey, 'Major', Major) and (Major = 14)
+    and RegQueryDWordValue(HKLM64, RuntimeKey, 'Minor', Minor) and (Minor >= 50);
+end;
+
 procedure InstallPrerequisite(const FileName: String; const Parameters: String; const DisplayName: String);
 var
   ResultCode: Integer;
 begin
+  ExtractTemporaryFile(FileName);
   if not Exec(ExpandConstant('{tmp}\') + FileName, Parameters, '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
     RaiseException('Could not start ' + DisplayName + '.');
   if ResultCode = 3010 then
@@ -69,7 +81,8 @@ procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssPostInstall then
   begin
-    InstallPrerequisite('vc_redist.x64.exe', '/install /quiet /norestart', 'Visual C++ Runtime');
+    if not HasVisualCppRuntime() then
+      InstallPrerequisite('vc_redist.x64.exe', '/install /quiet /norestart', 'Visual C++ Runtime');
     if not HasWebViewRuntime() then
       InstallPrerequisite('MicrosoftEdgeWebView2RuntimeInstallerX64.exe', '/silent /install', 'WebView2 Runtime');
   end;
