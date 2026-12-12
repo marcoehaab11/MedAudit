@@ -136,8 +136,10 @@ public sealed class DesktopRuntimeTests
         db.DoctorProfiles.Add(doctor);
         db.DoctorSchedules.Add(new DoctorSchedule(clinicId, doctor.Id, appointmentDate.DayOfWeek,
             new TimeOnly(9, 0), new TimeOnly(12, 0), 30, [], now));
+        await db.SaveChangesAsync();
         var foreign = new Tenant("Separate Test", "separate-test", "01000000000", "separate@example.invalid",
             "Street", "Cairo", "Egypt", "UTC", "EGP", now, subscriptionMonths: 12);
+        scope.ServiceProvider.GetRequiredService<CurrentTenant>().Set(foreign.Id);
         db.Tenants.Add(foreign);
         var patient = new Patient(foreign.Id, "P-000001", "Separate", null, "Patient", PatientGender.Female,
             new DateOnly(1990, 1, 1), "01000000001", null, null, null, null, null, null, null, null, null, null, null, null, now);

@@ -28,14 +28,24 @@ internal static class DesktopProvisioning
 
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        scope.ServiceProvider.GetRequiredService<CurrentTenant>().Set(license.ClinicId);
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
-        if (await db.Tenants.AnyAsync() || await db.Users.AnyAsync())
+        var configuredClinic = await db.Tenants.SingleOrDefaultAsync(clinic => clinic.Id == license.ClinicId && clinic.ParentClinicId == null);
+        if (configuredClinic is not null)
+        {
+            var existing = await users.FindByEmailAsync(email);
+            if (existing is not null && await db.ClinicUsers.AnyAsync(member => member.TenantId == license.ClinicId &&
+                member.IdentityUserId == existing.Id && member.Status == UserStatus.Active) &&
+                await users.CheckPasswordAsync(existing, password))
+                return;
+        }
+        if (configuredClinic is not null || await db.Tenants.AnyAsync() || await db.Users.AnyAsync())
             throw new InvalidOperationException("Initial clinic setup requires an empty desktop database.");
 
         var clinic = Tenant.ForDesktop(license.ClinicId, Required(input, "Name"), Required(input, "Slug"), Required(input, "Phone"),
             email, Required(input, "Address"), Required(input, "City"), Required(input, "Country"),
             Required(input, "TimeZone"), Required(input, "Currency"), now);
-        scope.ServiceProvider.GetRequiredService<CurrentTenant>().Set(clinic.Id);
         db.Tenants.Add(clinic);
         foreach (var initializer in scope.ServiceProvider.GetServices<ITenantInitializer>())
             await initializer.InitializeAsync(clinic, CancellationToken.None);
@@ -43,7 +53,6 @@ internal static class DesktopProvisioning
         settings.UpdatePublicBookingSettings(false, settings.PublicBookingHorizonDays, false);
         await db.SaveChangesAsync();
 
-        var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
         var account = new ApplicationUser { Id = Guid.NewGuid(), UserName = email, Email = email, EmailConfirmed = true, LockoutEnabled = true };
         if (!(await users.CreateAsync(account, password)).Succeeded)
             throw new InvalidOperationException("Could not create the local administrator. Verify the email and password.");

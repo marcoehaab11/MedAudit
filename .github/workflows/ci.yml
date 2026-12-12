@@ -70,6 +70,16 @@ jobs:
         working-directory: frontend/dental-clinic-app
       - run: ./scripts/desktop/build-payload.ps1
         shell: pwsh
+      - name: Build and smoke test the Windows installer
+        shell: pwsh
+        run: |
+          $payload = Get-ChildItem src/DentalClinic.Api/obj/desktop -Directory | Select-Object -First 1
+          ./scripts/desktop/test-windows-installer.ps1 -ApiPayload (Join-Path $payload.FullName 'api')
+      - uses: actions/upload-artifact@v4
+        with:
+          name: planora-desktop-ci-preview
+          path: ${{ runner.temp }}/Planora-Desktop-Setup-x64.exe
+          retention-days: 7
 
   desktop-runtime:
     runs-on: ubuntu-latest

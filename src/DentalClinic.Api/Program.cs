@@ -15,9 +15,16 @@ using Serilog;
 var migrateDatabase = args.Contains("--migrate", StringComparer.Ordinal);
 var desktop = args.Contains("--desktop", StringComparer.Ordinal);
 var provisionDesktop = args.Contains("--provision", StringComparer.Ordinal);
+var checkDesktopLicense = args.Contains("--check-license", StringComparer.Ordinal);
 if (provisionDesktop && (!desktop || migrateDatabase))
     throw new ArgumentException("Run desktop provisioning separately after desktop migration.");
-var builder = WebApplication.CreateBuilder(args.Where(arg => arg is not ("--migrate" or "--desktop" or "--provision")).ToArray());
+var builder = WebApplication.CreateBuilder(args.Where(arg => arg is not ("--migrate" or "--desktop" or "--provision" or "--check-license")).ToArray());
+if (checkDesktopLicense)
+{
+    var checkedLicense = builder.Configuration.LoadDesktopLicense();
+    Environment.ExitCode = checkedLicense.Allows(checkedLicense.ClinicId, DateTimeOffset.UtcNow) ? 0 : 1;
+    return;
+}
 var desktopPort = desktop ? builder.ConfigureDesktop() : 0;
 var desktopLicense = desktop && !migrateDatabase ? builder.Configuration.LoadDesktopLicense() : null;
 if (desktopLicense is not null)
