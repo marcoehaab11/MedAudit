@@ -142,7 +142,14 @@ internal sealed class DesktopRuntime : IAsyncDisposable
         return start;
     }
 
-    private ProcessStartInfo Postgres(string tool, params string[] arguments) => Tool(Path.Combine(install, "postgres", "bin", tool + ".exe"), arguments);
+    private ProcessStartInfo Postgres(string tool, params string[] arguments)
+    {
+        var start = Tool(Path.Combine(install, "postgres", "bin", tool + ".exe"), arguments);
+        // pg_ctl starts a background process which can keep inherited output streams open.
+        start.RedirectStandardOutput = false;
+        start.RedirectStandardError = false;
+        return start;
+    }
 
     private static ProcessStartInfo Tool(string executable, params string[] arguments)
     {
@@ -158,8 +165,8 @@ internal sealed class DesktopRuntime : IAsyncDisposable
     private static Process Start(ProcessStartInfo start)
     {
         var process = Process.Start(start) ?? throw new InvalidOperationException("Could not start an installed Planora component.");
-        process.BeginOutputReadLine();
-        process.BeginErrorReadLine();
+        if (start.RedirectStandardOutput) process.BeginOutputReadLine();
+        if (start.RedirectStandardError) process.BeginErrorReadLine();
         return process;
     }
 

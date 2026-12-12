@@ -48,16 +48,24 @@ function Wait-Command([Diagnostics.Process]$Process, [string]$Name) {
     finally { $Process.Dispose() }
 }
 
+function Run-PostgresTool([string]$Tool, [string]$Arguments) {
+    $diagnostic = Join-Path $Scratch "$Tool-$([guid]::NewGuid().ToString('N'))"
+    $process = Start-Process -FilePath (Join-Path $pg "$Tool.exe") -ArgumentList $Arguments `
+        -WindowStyle Hidden -PassThru `
+        -RedirectStandardOutput "$diagnostic.stdout" -RedirectStandardError "$diagnostic.stderr"
+    Wait-Command $process "Windows $Tool"
+}
+
 $pin = Join-Path $Scratch 'postgres-init.secret'
 try {
     [IO.File]::WriteAllText($pin, $ownerPassword)
-    & (Join-Path $pg 'initdb.exe') -D $data -U planora_owner --auth=scram-sha-256 --encoding=UTF8 --locale=C "--pwfile=$pin" | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw 'Could not initialize the disposable Windows database.' }
+    Run-PostgresTool initdb "-D `"$data`" -U planora_owner --auth=scram-sha-256 --encoding=UTF8 --locale=C --pwfile=`"$pin`""
 }
 finally { Remove-Item -LiteralPath $pin -ErrorAction SilentlyContinue }
 
-& (Join-Path $pg 'pg_ctl.exe') -D $data -w -t 30 -l (Join-Path $Scratch 'postgres.log') -o '-h 127.0.0.1 -p 28757 -c log_min_error_statement=panic' start | Out-Null
-if ($LASTEXITCODE -ne 0) { throw 'The disposable Windows database did not start.' }
+$postgresLog = Join-Path $Scratch 'postgres.log'
+Run-PostgresTool pg_ctl "-D `"$data`" -w -t 30 -l `"$postgresLog`" -o `"-h 127.0.0.1 -p 28757 -c log_min_error_statement=panic`" start"
+Write-Host 'Started the disposable Windows PostgreSQL instance.'
 $running = $null
 try {
     $owner = "Host=127.0.0.1;Port=28757;Database=postgres;Username=planora_owner;Password=$ownerPassword"
@@ -68,6 +76,7 @@ try {
         DatabaseSecurity__WorkerPassword = $workerPassword
     } @('--migrate')
     Wait-Command $migrate 'Windows desktop database migration'
+    Write-Host 'Applied desktop migrations on Windows.'
 
     $initial = @{
         ConnectionStrings__Postgres = $owner
@@ -86,6 +95,7 @@ try {
     $setupClinic.StandardInput.WriteLine($adminPassword)
     $setupClinic.StandardInput.Close()
     Wait-Command $setupClinic 'Windows desktop clinic provisioning'
+    Write-Host 'Provisioned the synthetic clinic on Windows.'
 
     $running = Launch-Api @{ ConnectionStrings__Postgres = $restricted } @()
     $ready = $false
@@ -114,5 +124,5 @@ finally {
         if (!$running.HasExited) { $running.Kill($true); $running.WaitForExit() }
         $running.Dispose()
     }
-    & (Join-Path $pg 'pg_ctl.exe') -D $data -w -t 20 -m fast stop | Out-Null
+    Run-PostgresTool pg_ctl "-D `"$data`" -w -t 20 -m fast stop"
 }
