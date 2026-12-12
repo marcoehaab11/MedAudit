@@ -22,12 +22,18 @@ $index = Join-Path $frontendOutput 'browser/index.html'
 if (!(Test-Path -LiteralPath $index -PathType Leaf)) {
     throw 'The Angular build did not generate browser/index.html.'
 }
+if (Select-String -LiteralPath $index -Pattern '(?:src|href)="(?:https?:)?//' -Quiet) {
+    throw 'The desktop index references external resources.'
+}
 
 dotnet publish $apiProject --configuration Release --runtime win-x64 --self-contained true --output $apiOutput
 if ($LASTEXITCODE -ne 0) { throw 'The self-contained Windows API publish failed.' }
 
 if (!(Test-Path -LiteralPath (Join-Path $apiOutput 'DentalClinic.Api.exe') -PathType Leaf)) {
     throw 'The API publish did not generate DentalClinic.Api.exe.'
+}
+if (!(Test-Path -LiteralPath (Join-Path $apiOutput 'coreclr.dll') -PathType Leaf)) {
+    throw 'The API publish did not include the .NET runtime.'
 }
 
 Write-Host "Desktop build inputs: $payload"
