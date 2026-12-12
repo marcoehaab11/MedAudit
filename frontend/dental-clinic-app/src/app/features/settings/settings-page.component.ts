@@ -1,4 +1,5 @@
 import { ClinicRoomsComponent } from './clinic-rooms.component';
+import { DesktopDownloadComponent } from './desktop-download.component';
 import { Component, OnInit, signal, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -19,7 +20,7 @@ import { ClinicTheme, ClinicThemeService, DEFAULT_CLINIC_THEME } from '../../cor
   styleUrl: './settings-page.component.scss',
   selector: 'app-settings-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, PhoneInputComponent, ClinicRoomsComponent],
+  imports: [CommonModule, FormsModule, PhoneInputComponent, ClinicRoomsComponent, DesktopDownloadComponent],
   templateUrl: './settings-page.component.html',
 })
 export class SettingsPageComponent implements OnInit {

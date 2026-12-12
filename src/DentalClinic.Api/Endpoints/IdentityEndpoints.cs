@@ -14,7 +14,7 @@ namespace DentalClinic.Api.Endpoints;
 
 internal static class IdentityEndpoints
 {
-    public static IEndpointRouteBuilder MapIdentityEndpoints(this IEndpointRouteBuilder endpoints)
+    public static IEndpointRouteBuilder MapIdentityEndpoints(this IEndpointRouteBuilder endpoints, bool enableEmailInvitations = true)
     {
         var auth = endpoints.MapGroup("/api/auth");
         auth.MapPost("/login", LoginAsync).AllowAnonymous().AddEndpointFilter(new DatabaseAccessFilter("identity"));
@@ -37,8 +37,11 @@ internal static class IdentityEndpoints
         endpoints.MapGet("/api/auth/clinics", async (IAuthenticationService service, ICurrentTenant tenant, ICurrentUser user, CancellationToken token) =>
             await service.GetClinicsAsync(tenant.RequireTenantId(), user.UserId!.Value, token))
             .RequireAuthorization(AuthConstants.TenantMemberPolicy).AddEndpointFilter(new DatabaseAccessFilter("identity"));
-        auth.MapPost("/invitations/inspect", InspectInvitationAsync).AllowAnonymous().AddEndpointFilter(new DatabaseAccessFilter("identity"));
-        auth.MapPost("/invitations/accept", AcceptInvitationAsync).AllowAnonymous().AddEndpointFilter(new DatabaseAccessFilter("identity"));
+        if (enableEmailInvitations)
+        {
+            auth.MapPost("/invitations/inspect", InspectInvitationAsync).AllowAnonymous().AddEndpointFilter(new DatabaseAccessFilter("identity"));
+            auth.MapPost("/invitations/accept", AcceptInvitationAsync).AllowAnonymous().AddEndpointFilter(new DatabaseAccessFilter("identity"));
+        }
         endpoints.MapGet("/api/auth/permissions", async (IIdentityStore store, ICurrentTenant tenant, ICurrentUser user, CancellationToken token) =>
             await store.GetEffectivePermissionsForUserAsync(tenant.RequireTenantId(), user.UserId!.Value, token))
             .RequireAuthorization(AuthConstants.TenantMemberPolicy);
@@ -48,7 +51,8 @@ internal static class IdentityEndpoints
         users.MapGet("/", SearchUsersAsync).RequireAuthorization(Permissions.UsersView);
         users.MapGet("/{id:guid}", GetUserAsync).RequireAuthorization(Permissions.UsersView);
         users.MapPost("/", CreateUserAsync).RequireAuthorization(Permissions.UsersCreate);
-        users.MapPost("/invitations", InviteUserAsync).RequireAuthorization(Permissions.UsersCreate);
+        if (enableEmailInvitations)
+            users.MapPost("/invitations", InviteUserAsync).RequireAuthorization(Permissions.UsersCreate);
         users.MapPut("/{id:guid}", UpdateUserAsync).RequireAuthorization(Permissions.UsersEdit);
         users.MapPost("/{id:guid}/activate", ActivateUserAsync).RequireAuthorization(Permissions.UsersActivate);
         users.MapPost("/{id:guid}/deactivate", DeactivateUserAsync).RequireAuthorization(Permissions.UsersDeactivate);

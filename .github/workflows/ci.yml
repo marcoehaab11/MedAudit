@@ -54,6 +54,46 @@ jobs:
       - run: npm test -- --watch=false
       - run: npm audit --audit-level=high
 
+  desktop-payload:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.15.0
+          cache: npm
+          cache-dependency-path: frontend/dental-clinic-app/package-lock.json
+      - run: npm ci
+        working-directory: frontend/dental-clinic-app
+      - run: ./scripts/desktop/build-payload.ps1
+        shell: pwsh
+      - name: Build the Windows installer
+        shell: pwsh
+        run: |
+          $payload = Get-ChildItem src/DentalClinic.Api/obj/desktop -Directory | Select-Object -First 1
+          ./scripts/desktop/build-ci-installer.ps1 -ApiPayload (Join-Path $payload.FullName 'api') -StateFile (Join-Path $env:RUNNER_TEMP 'planora-setup-test.json')
+      - name: Install and test the Windows preview
+        shell: pwsh
+        run: ./scripts/desktop/test-windows-installer.ps1 -StateFile (Join-Path $env:RUNNER_TEMP 'planora-setup-test.json')
+      - uses: actions/upload-artifact@v4
+        with:
+          name: planora-desktop-ci-preview
+          path: ${{ runner.temp }}/Planora-Desktop-Setup-x64.exe
+          retention-days: 7
+
+  desktop-runtime:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet test tests/DentalClinic.IntegrationTests --configuration Release --filter FullyQualifiedName~DesktopRuntimeTests
+
   containers:
     runs-on: ubuntu-latest
     strategy:

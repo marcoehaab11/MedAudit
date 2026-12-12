@@ -8,7 +8,8 @@ namespace DentalClinic.Application.Identity;
 internal sealed class AuthenticationService(
     IIdentityStore store,
     IIdentityCredentialService credentials,
-    ISystemClock clock) : IAuthenticationService
+    ISystemClock clock,
+    IClinicEntitlement? entitlement = null) : IAuthenticationService
 {
     public async Task<LoginResult?> LoginAsync(LoginCommand command, CancellationToken cancellationToken)
     {
@@ -66,7 +67,10 @@ internal sealed class AuthenticationService(
                 .Select(x => new ClinicAccessSummary(x.TenantId, x.TenantName, IsAccessible(x))).ToArray());
     }
 
-    private bool IsAccessible(LoginAccount account) =>
-        account.UserStatus == UserStatus.Active && account.TenantStatus == TenantStatus.Active &&
-        account.SubscriptionStartsAt <= clock.UtcNow && account.SubscriptionExpiresAt > clock.UtcNow;
+    private bool IsAccessible(LoginAccount account)
+    {
+        var now = clock.UtcNow;
+        return account.UserStatus == UserStatus.Active && account.TenantStatus == TenantStatus.Active &&
+            (entitlement?.Allows(account.ClinicId, now) ?? (account.SubscriptionStartsAt <= now && account.SubscriptionExpiresAt > now));
+    }
 }

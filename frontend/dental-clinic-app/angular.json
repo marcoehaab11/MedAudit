@@ -59,6 +59,12 @@
               ],
               "outputHashing": "all"
             },
+            "desktop": {
+              "index": {
+                "input": "src/index.desktop.html",
+                "output": "index.html"
+              }
+            },
             "development": {
               "optimization": false,
               "extractLicenses": false,

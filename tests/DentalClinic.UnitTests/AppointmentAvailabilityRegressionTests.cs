@@ -17,8 +17,7 @@ public sealed class AppointmentAvailabilityRegressionTests
     public async Task SessionDurationDoesNotHaveToBeAMultipleOfDoctorSlotLength(int duration)
     {
         var store = DispatchProxy.Create<IAppointmentStore, AppointmentStoreStub>();
-        using var provider = new ServiceCollection().AddApplication().AddSingleton(store)
-            .AddSingleton<IPermissionService>(new AllowPermissions()).BuildServiceProvider();
+        using var provider = CreateProvider(store);
         var query = provider.GetRequiredService<IAppointmentAvailabilityQuery>();
         var doctor = ((AppointmentStoreStub)store).Doctor;
         var slots = await query.GetAsync(new(doctor.Id, new(2026, 10, 19), duration), CancellationToken.None);
@@ -38,7 +37,7 @@ public sealed class AppointmentAvailabilityRegressionTests
         var store = DispatchProxy.Create<IAppointmentStore, AppointmentStoreStub>();
         var spy = (AppointmentStoreStub)store;
         spy.Busy = [new AppointmentBusyPeriod(new DateTimeOffset(2026, 10, 19, 9, 0, 0, TimeSpan.Zero), new DateTimeOffset(2026, 10, 19, 9, 5, 0, TimeSpan.Zero))];
-        using var provider = new ServiceCollection().AddApplication().AddSingleton(store).AddSingleton<IPermissionService>(new AllowPermissions()).BuildServiceProvider();
+        using var provider = CreateProvider(store);
         var slots = await provider.GetRequiredService<IAppointmentAvailabilityQuery>().GetAsync(new(spy.Doctor.Id, new(2026, 10, 19), duration), CancellationToken.None);
         Assert.Equal(new TimeOnly(hour, minute), slots.First().LocalStartTime);
     }
@@ -46,13 +45,21 @@ public sealed class AppointmentAvailabilityRegressionTests
     public async Task EmergencySlotsCanBeOutsideNormalWorkingHours()
     {
         var store = DispatchProxy.Create<IAppointmentStore, AppointmentStoreStub>();
-        using var provider = new ServiceCollection().AddApplication().AddSingleton(store)
-            .AddSingleton<IPermissionService>(new AllowPermissions()).BuildServiceProvider();
+        using var provider = CreateProvider(store);
         var query = provider.GetRequiredService<IAppointmentAvailabilityQuery>();
         var doctor = ((AppointmentStoreStub)store).Doctor;
         var slots = await query.GetAsync(new(doctor.Id, new(2026, 10, 19), 60, true), CancellationToken.None);
         Assert.Contains(slots, x => x.LocalStartTime == new TimeOnly(18, 0));
     }
+    private static ServiceProvider CreateProvider(IAppointmentStore store) => new ServiceCollection()
+        .AddApplication().AddSingleton(store).AddSingleton<ICurrentUser, Scheduler>()
+        .AddSingleton<IPermissionService, AllowPermissions>().BuildServiceProvider();
+
+    private sealed class Scheduler : ICurrentUser
+    {
+        public Guid? UserId { get; } = Guid.NewGuid();
+    }
+
     private sealed class AllowPermissions : IPermissionService
     {
         public Task<bool> HasPermissionAsync(string permission, CancellationToken cancellationToken) => Task.FromResult(true);

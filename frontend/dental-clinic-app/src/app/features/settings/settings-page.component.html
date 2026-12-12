@@ -7,6 +7,10 @@
     </div>
   </div>
 
+  @if (auth.roles().includes('ClinicAdmin')) {
+    <app-desktop-download />
+  }
+
   <!-- Alerts -->
   <div *ngIf="errorMessage()" class="alert alert-danger">{{ errorMessage() }}</div>
   <div *ngIf="successMessage()" class="alert alert-success">{{ successMessage() }}</div>

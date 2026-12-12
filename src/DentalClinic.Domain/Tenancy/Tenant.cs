@@ -86,6 +86,14 @@ public sealed partial class Tenant : Entity
     public DateTimeOffset SubscriptionExpiresAt { get; private set; }
     public bool HasActiveSubscription(DateTimeOffset now) => SubscriptionStartsAt <= now && now < SubscriptionExpiresAt;
 
+    public static Tenant ForDesktop(Guid clinicId, string name, string slug, string phone, string email, string address,
+        string city, string country, string timeZone, string currency, DateTimeOffset now)
+    {
+        if (clinicId == Guid.Empty)
+            throw new ArgumentException("A desktop clinic ID is required.", nameof(clinicId));
+        return new Tenant(name, slug, phone, email, address, city, country, timeZone, currency, now) { Id = clinicId };
+    }
+
     public void AttachToClinic(Guid clinicId)
     {
         if (clinicId == Guid.Empty || clinicId == Id || ParentClinicId.HasValue)
