@@ -14,8 +14,14 @@ using Serilog;
 
 var migrateDatabase = args.Contains("--migrate", StringComparer.Ordinal);
 var desktop = args.Contains("--desktop", StringComparer.Ordinal);
-var builder = WebApplication.CreateBuilder(args.Where(arg => arg is not ("--migrate" or "--desktop")).ToArray());
+var provisionDesktop = args.Contains("--provision", StringComparer.Ordinal);
+if (provisionDesktop && (!desktop || migrateDatabase))
+    throw new ArgumentException("Run desktop provisioning separately after desktop migration.");
+var builder = WebApplication.CreateBuilder(args.Where(arg => arg is not ("--migrate" or "--desktop" or "--provision")).ToArray());
 var desktopPort = desktop ? builder.ConfigureDesktop() : 0;
+var desktopLicense = desktop && !migrateDatabase ? builder.Configuration.LoadDesktopLicense() : null;
+if (desktopLicense is not null)
+    builder.Services.AddSingleton<IClinicEntitlement>(desktopLicense);
 
 builder.Host.UseSerilog((context, configuration) => configuration
     .ReadFrom.Configuration(context.Configuration)
@@ -44,6 +50,11 @@ else
 if (migrateDatabase)
 {
     await DentalClinic.Infrastructure.Persistence.DatabaseSecurityBootstrap.MigrateAsync(app.Services, builder.Configuration, seedPlatformAdministrator: !desktop);
+    return;
+}
+if (provisionDesktop)
+{
+    await DesktopProvisioning.ProvisionAsync(app.Services, builder.Configuration, desktopLicense!);
     return;
 }
 await DentalClinic.Infrastructure.Persistence.DatabaseSecurityBootstrap.VerifyRuntimeAsync(app.Services);
@@ -93,6 +104,7 @@ if (!desktop)
     app.MapOnboardingEndpoints();
     app.MapPublicBookingEndpoints();
     app.MapOnlineBookingManagementEndpoints();
+    app.MapDesktopDistributionEndpoints();
 }
 app.MapPatientEndpoints();
 app.MapDoctorEndpoints();

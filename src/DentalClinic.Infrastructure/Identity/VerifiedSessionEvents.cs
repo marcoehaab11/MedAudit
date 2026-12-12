@@ -10,7 +10,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DentalClinic.Infrastructure.Identity;
 
-public sealed class VerifiedSessionEvents(ApplicationDbContext db, IIdentityStore identities) : CookieAuthenticationEvents
+public sealed class VerifiedSessionEvents(ApplicationDbContext db, IIdentityStore identities,
+    IClinicEntitlement? entitlement = null) : CookieAuthenticationEvents
 {
     public const string ClinicScheme = "ClinicSession";
     public const string IdentityClaim = "identity_user_id";
@@ -48,14 +49,15 @@ public sealed class VerifiedSessionEvents(ApplicationDbContext db, IIdentityStor
                             join tenant in db.Tenants.AsNoTracking() on user.TenantId equals tenant.Id
                             join clinic in db.Tenants.AsNoTracking() on (tenant.ParentClinicId ?? tenant.Id) equals clinic.Id
                             where user.Id == memberId && user.TenantId == tenantId && user.IdentityUserId == identityId &&
-                                user.Status == UserStatus.Active && tenant.Status == TenantStatus.Active && clinic.Status == TenantStatus.Active &&
-                                clinic.SubscriptionStartsAt <= now && clinic.SubscriptionExpiresAt > now
-                            select user).SingleOrDefaultAsync(context.HttpContext.RequestAborted);
-        if (member is null) { await RejectAsync(context); return; }
+                                user.Status == UserStatus.Active && tenant.Status == TenantStatus.Active && clinic.Status == TenantStatus.Active
+                            select new { User = user, ClinicId = clinic.Id, clinic.SubscriptionStartsAt, clinic.SubscriptionExpiresAt })
+                            .SingleOrDefaultAsync(context.HttpContext.RequestAborted);
+        if (member is null || !(entitlement?.Allows(member.ClinicId, now) ??
+            (member.SubscriptionStartsAt <= now && member.SubscriptionExpiresAt > now))) { await RejectAsync(context); return; }
         var roles = await identities.GetRoleNamesForUserAsync(tenantId, memberId, context.HttpContext.RequestAborted);
         var claims = new List<Claim>
         {
-            new("sub", memberId.ToString("D")), new(ClaimTypes.Name, member.DisplayName),
+            new("sub", memberId.ToString("D")), new(ClaimTypes.Name, member.User.DisplayName),
             new(AuthConstants.TenantIdClaim, tenantId.ToString("D")), new(IdentityClaim, identityId.ToString("D")),
             new(StampClaim, account.SecurityStamp)
         };

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Security.Cryptography;
+using DentalClinic.Infrastructure.Identity;
 using Npgsql;
 
 namespace DentalClinic.Api.Desktop;
@@ -38,6 +39,19 @@ internal static class DesktopHosting
             context.Response.StatusCode = StatusCodes.Status400BadRequest;
             return Task.CompletedTask;
         });
+    }
+
+    internal static DesktopLicense LoadDesktopLicense(this IConfiguration configuration)
+    {
+        var settings = configuration.GetSection("Desktop");
+        var installationId = settings.GetValue<Guid>("InstallationId");
+        var licensePath = settings["LicensePath"];
+        var publicKeyPath = settings["PublicKeyPath"];
+        if (installationId == Guid.Empty || string.IsNullOrWhiteSpace(licensePath) || string.IsNullOrWhiteSpace(publicKeyPath))
+            throw new InvalidOperationException("Configure the desktop installation ID, license file, and verification key.");
+
+        return DesktopLicense.Load(licensePath, publicKeyPath, installationId)
+            ?? throw new InvalidOperationException("The license does not have a valid signature for this installation.");
     }
 
     internal static void MapDesktopUi(this WebApplication app)
