@@ -71,6 +71,15 @@ jobs:
       - run: ./scripts/desktop/build-payload.ps1
         shell: pwsh
 
+  desktop-runtime:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet test tests/DentalClinic.IntegrationTests --configuration Release --filter FullyQualifiedName~DesktopRuntimeTests
+
   containers:
     runs-on: ubuntu-latest
     strategy:

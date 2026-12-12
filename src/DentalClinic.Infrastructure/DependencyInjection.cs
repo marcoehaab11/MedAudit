@@ -35,13 +35,11 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddInfrastructure(
         this IServiceCollection services,
-        IConfiguration configuration)
+        IConfiguration configuration,
+        bool useLocalSessions = false)
     {
         var postgres = configuration.GetConnectionString("Postgres")
             ?? throw new InvalidOperationException("ConnectionStrings:Postgres is required.");
-        var redis = configuration.GetConnectionString("Redis")
-            ?? throw new InvalidOperationException("ConnectionStrings:Redis is required.");
-
         var keyDirectory = configuration["DataProtection:KeyPath"] ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Planora", "keys");
         services.AddDataProtection().SetApplicationName("Planora").PersistKeysToFileSystem(new DirectoryInfo(keyDirectory));
         services.Configure<DataProtectionTokenProviderOptions>(options => options.TokenLifespan = TimeSpan.FromHours(1));
@@ -122,13 +120,22 @@ public static class DependencyInjection
             .AddDefaultTokenProviders();
 
         services.AddSingleton(_ => NpgsqlDataSource.Create(postgres));
-        services.AddSingleton<IConnectionMultiplexer>(_ => ConnectionMultiplexer.Connect(redis));
-        services.AddStackExchangeRedisCache(options => options.Configuration = redis);
-
-        services.AddHealthChecks()
+        var healthChecks = services.AddHealthChecks()
             .AddCheck("self", () => HealthCheckResult.Healthy(), ["live"])
-            .AddCheck<PostgresHealthCheck>("postgres", tags: ["ready"])
-            .AddCheck<RedisHealthCheck>("redis", tags: ["ready"]);
+            .AddCheck<PostgresHealthCheck>("postgres", tags: ["ready"]);
+
+        if (useLocalSessions)
+        {
+            services.AddDistributedMemoryCache();
+        }
+        else
+        {
+            var redis = configuration.GetConnectionString("Redis")
+                ?? throw new InvalidOperationException("ConnectionStrings:Redis is required.");
+            services.AddSingleton<IConnectionMultiplexer>(_ => ConnectionMultiplexer.Connect(redis));
+            services.AddStackExchangeRedisCache(options => options.Configuration = redis);
+            healthChecks.AddCheck<RedisHealthCheck>("redis", tags: ["ready"]);
+        }
 
         return services;
     }

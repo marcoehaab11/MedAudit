@@ -36,4 +36,8 @@ if (!(Test-Path -LiteralPath (Join-Path $apiOutput 'coreclr.dll') -PathType Leaf
     throw 'The API publish did not include the .NET runtime.'
 }
 
+$webRoot = Join-Path $apiOutput 'wwwroot'
+[IO.Directory]::CreateDirectory($webRoot) | Out-Null
+Get-ChildItem -LiteralPath (Join-Path $frontendOutput 'browser') | Copy-Item -Destination $webRoot -Recurse -Force
+
 Write-Host "Desktop build inputs: $payload"

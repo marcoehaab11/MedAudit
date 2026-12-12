@@ -1,5 +1,6 @@
 using DentalClinic.Infrastructure.Security;
 using System.Globalization;
+using DentalClinic.Api.Desktop;
 using DentalClinic.Api.Endpoints;
 using DentalClinic.Api.Extensions;
 using DentalClinic.Infrastructure.Identity;
@@ -12,7 +13,9 @@ using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Serilog;
 
 var migrateDatabase = args.Contains("--migrate", StringComparer.Ordinal);
-var builder = WebApplication.CreateBuilder(args.Where(arg => arg != "--migrate").ToArray());
+var desktop = args.Contains("--desktop", StringComparer.Ordinal);
+var builder = WebApplication.CreateBuilder(args.Where(arg => arg is not ("--migrate" or "--desktop")).ToArray());
+var desktopPort = desktop ? builder.ConfigureDesktop() : 0;
 
 builder.Host.UseSerilog((context, configuration) => configuration
     .ReadFrom.Configuration(context.Configuration)
@@ -20,23 +23,27 @@ builder.Host.UseSerilog((context, configuration) => configuration
     .Enrich.WithProperty("Service", "DentalClinic.Api")
     .WriteTo.Console(formatProvider: CultureInfo.InvariantCulture));
 
-builder.Services.AddHostedService<DentalClinic.Infrastructure.Services.PlatformMailQueueHost>();
+if (!desktop)
+    builder.Services.AddHostedService<DentalClinic.Infrastructure.Services.PlatformMailQueueHost>();
 builder.Services.AddApplication();
-builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddInfrastructure(builder.Configuration, useLocalSessions: desktop);
 builder.Services.AddApiAuthentication(builder.Configuration);
 builder.Services.AddApiAuthorization();
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 
-builder.Services.AddRequestProtection(builder.Configuration);
+builder.Services.AddRequestProtection(builder.Configuration, useLocalQuotas: desktop);
 
 var app = builder.Build();
 
-app.UseForwardedHeaders();
+if (desktop)
+    app.UseDesktopHostRestriction(desktopPort);
+else
+    app.UseForwardedHeaders();
 
 if (migrateDatabase)
 {
-    await DentalClinic.Infrastructure.Persistence.DatabaseSecurityBootstrap.MigrateAsync(app.Services, builder.Configuration);
+    await DentalClinic.Infrastructure.Persistence.DatabaseSecurityBootstrap.MigrateAsync(app.Services, builder.Configuration, seedPlatformAdministrator: !desktop);
     return;
 }
 await DentalClinic.Infrastructure.Persistence.DatabaseSecurityBootstrap.VerifyRuntimeAsync(app.Services);
@@ -55,7 +62,9 @@ app.UseExceptionHandler();
 app.UseMiddleware<CorrelationIdMiddleware>();
 app.UseWhen(context => !context.Request.Path.StartsWithSegments("/api/public/bookings/manage"),
     branch => branch.UseSerilogRequestLogging());
-if (app.Environment.IsDevelopment())
+if (desktop)
+    app.UseStaticFiles();
+else if (app.Environment.IsDevelopment())
 {
     app.UseHttpsRedirection();
 }
@@ -78,8 +87,13 @@ app.MapHealthChecks("/health/ready", new HealthCheckOptions
     ResponseWriter = HealthResponseWriter.WriteAsync
 }).AllowAnonymous();
 
-app.MapIdentityEndpoints();
-app.MapOnboardingEndpoints();
+app.MapIdentityEndpoints(enableEmailInvitations: !desktop);
+if (!desktop)
+{
+    app.MapOnboardingEndpoints();
+    app.MapPublicBookingEndpoints();
+    app.MapOnlineBookingManagementEndpoints();
+}
 app.MapPatientEndpoints();
 app.MapDoctorEndpoints();
 app.MapAppointmentEndpoints();
@@ -93,13 +107,13 @@ app.MapFinanceEndpoints();
 app.MapClinicBusinessEndpoints();
 app.MapBackupEndpoints();
 app.MapReportEndpoints();
-app.MapPublicBookingEndpoints();
-app.MapOnlineBookingManagementEndpoints();
 app.MapNotificationEndpoints();
 app.MapInventoryEndpoints();
 app.MapPharmacyEndpoints();
 app.MapSettingsEndpoints();
 app.MapBranchEndpoints();
+if (desktop)
+    app.MapDesktopUi();
 
 app.Run();
 

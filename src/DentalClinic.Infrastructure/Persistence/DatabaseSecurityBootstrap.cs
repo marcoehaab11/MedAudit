@@ -9,12 +9,12 @@ public static class DatabaseSecurityBootstrap
 {
     // Invoked by the one-shot migration container only. The web/worker containers
     // never receive the owner password and never run migrations.
-    public static async Task MigrateAsync(IServiceProvider services, IConfiguration configuration)
+    public static async Task MigrateAsync(IServiceProvider services, IConfiguration configuration, bool seedPlatformAdministrator = true)
     {
         foreach (var key in new[] { "DatabaseSecurity:AppPassword", "DatabaseSecurity:WorkerPassword" })
             if (string.IsNullOrWhiteSpace(configuration[key]) || configuration[key]!.Length < 32)
                 throw new InvalidOperationException($"{key} must contain a generated password of at least 32 characters before applying migrations.");
-        await DatabaseSeeder.SeedAsync(services);
+        await DatabaseSeeder.SeedAsync(services, seedPlatformAdministrator);
         var connectionString = configuration.GetConnectionString("Postgres")!;
         await using var connection = new NpgsqlConnection(connectionString);
         await connection.OpenAsync();

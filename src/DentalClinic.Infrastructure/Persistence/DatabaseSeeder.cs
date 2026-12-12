@@ -13,11 +13,13 @@ public static class DatabaseSeeder
     private const string AdminPassword = "123456";
     private const long PlatformAdminSeedLockKey = 4815162342L;
 
-    public static async Task SeedAsync(IServiceProvider serviceProvider)
+    public static async Task SeedAsync(IServiceProvider serviceProvider, bool seedPlatformAdministrator = true)
     {
         using var scope = serviceProvider.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         await context.Database.MigrateAsync();
+        if (!seedPlatformAdministrator)
+            return;
 
         // Multiple API replicas can start at the same time. Serialize only the platform-admin
         // seed section so the initial lookup and CreateAsync cannot race on the fixed primary key.

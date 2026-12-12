@@ -8,8 +8,11 @@ namespace DentalClinic.Infrastructure.Security;
 
 public static class RequestProtectionExtensions
 {
-    public static IServiceCollection AddRequestProtection(this IServiceCollection services, IConfiguration configuration)
+    public static IServiceCollection AddRequestProtection(this IServiceCollection services, IConfiguration configuration, bool useLocalQuotas = false)
     {
+        if (useLocalQuotas)
+            return services.AddSingleton<IRequestLimitStore>(_ => new LocalRequestLimitStore(TimeProvider.System));
+
         services.AddSingleton<IRequestLimitStore, RedisRequestLimitStore>();
         services.Configure<ForwardedHeadersOptions>(options =>
         {
