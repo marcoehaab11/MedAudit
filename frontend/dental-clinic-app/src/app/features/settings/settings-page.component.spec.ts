@@ -1,4 +1,6 @@
 import { provideRouter } from '@angular/router';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ClinicThemeService, DEFAULT_CLINIC_THEME } from '../../core/clinic-theme.service';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { SettingsPageComponent } from './settings-page.component';
@@ -26,14 +28,18 @@ describe('SettingsPageComponent', () => {
   };
 
   const mockAuthService = {
+    roles: signal<string[]>([]),
     hasPermission: vi.fn().mockReturnValue(true)
   };
 
   beforeEach(async () => {
+    mockAuthService.roles.set([]);
     await TestBed.configureTestingModule({
       imports: [SettingsPageComponent],
       providers: [
         provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
         { provide: ClinicThemeService, useValue: { load: () => of({ ...DEFAULT_CLINIC_THEME, canManage: true }) } },
         { provide: SettingsApiService, useValue: mockSettingsApi },
         { provide: LocalizationService, useValue: mockLocalizationService },
@@ -46,9 +52,22 @@ describe('SettingsPageComponent', () => {
     fixture.detectChanges();
   });
 
+  afterEach(() => TestBed.inject(HttpTestingController).verify());
+
   it('should create the component and load settings', () => {
     expect(component).toBeTruthy();
     expect(mockSettingsApi.getSettings).toHaveBeenCalled();
+    TestBed.inject(HttpTestingController).expectNone('/api/desktop/availability');
+  });
+
+  it('shows the Windows installer for an eligible clinic administrator', async () => {
+    mockAuthService.roles.set(['ClinicAdmin']);
+    fixture.detectChanges();
+    TestBed.inject(HttpTestingController).expectOne('/api/desktop/availability')
+      .flush({ installerAvailable: true, licenseAvailable: true, expiresAt: '2027-01-12T00:00:00Z' });
+    await fixture.whenStable();
+    const link = fixture.nativeElement.querySelector('a[href="/api/desktop/installer"]');
+    expect(link?.textContent).toContain('Download installer for Windows x64');
   });
 });
 
