@@ -15,22 +15,37 @@ $compilerDirectory = Join-Path $inputs 'compiler'
 $publicKey = Join-Path $inputs 'verification.pem'
 
 function Get-InputFile([string]$Url, [string]$Path) {
+    Write-Host "Downloading $(Split-Path -Leaf $Path)"
     curl.exe --fail --location --silent --show-error --retry 2 --max-time 240 --output $Path $Url
     if ($LASTEXITCODE -ne 0) { throw "Could not download $Url" }
 }
 
-Get-InputFile $postgresUrl $archive
-if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne $postgresHash) { throw 'PostgreSQL archive checksum mismatch.' }
-Expand-Archive -LiteralPath $archive -DestinationPath $inputs
+$postgres = $env:PGROOT
+if (![string]::IsNullOrEmpty($postgres) -and (Test-Path -LiteralPath (Join-Path $postgres 'bin/postgres.exe'))) {
+    $pgVersion = & (Join-Path $postgres 'bin/postgres.exe') --version
+    if ($LASTEXITCODE -ne 0 -or $pgVersion -notmatch 'PostgreSQL\) 17\.') { $postgres = $null }
+}
+else { $postgres = $null }
+if ($null -eq $postgres) {
+    Get-InputFile $postgresUrl $archive
+    if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne $postgresHash) { throw 'PostgreSQL archive checksum mismatch.' }
+    tar.exe -xf $archive -C $inputs pgsql/bin pgsql/lib pgsql/share pgsql/server_license.txt pgsql/commandlinetools_3rd_party_licenses.txt
+    if ($LASTEXITCODE -ne 0) { throw 'Could not extract PostgreSQL runtime files.' }
+    $postgres = Join-Path $inputs 'pgsql'
+}
 Get-InputFile 'https://go.microsoft.com/fwlink/?linkid=2124701' $webView
 Get-InputFile 'https://aka.ms/vc14/vc_redist.x64.exe' $visualCpp
-Get-InputFile 'https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe' $innoSetup
-$compilerSignature = Get-AuthenticodeSignature -LiteralPath $innoSetup
-if ($compilerSignature.Status -ne 'Valid' -or $compilerSignature.SignerCertificate.Subject -notmatch 'Pyrsys B\.V\.') {
-    throw 'Inno Setup signature verification failed.'
+$compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6/ISCC.exe'
+if (!(Test-Path -LiteralPath $compiler -PathType Leaf)) {
+    Get-InputFile 'https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe' $innoSetup
+    $compilerSignature = Get-AuthenticodeSignature -LiteralPath $innoSetup
+    if ($compilerSignature.Status -ne 'Valid' -or $compilerSignature.SignerCertificate.Subject -notmatch 'Pyrsys B\.V\.') {
+        throw 'Inno Setup signature verification failed.'
+    }
+    $installCompiler = Start-Process -FilePath $innoSetup -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$compilerDirectory`"" -WindowStyle Hidden -Wait -PassThru
+    if ($installCompiler.ExitCode -ne 0) { throw 'Inno Setup compiler installation failed.' }
+    $compiler = Join-Path $compilerDirectory 'ISCC.exe'
 }
-$installCompiler = Start-Process -FilePath $innoSetup -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$compilerDirectory`"" -WindowStyle Hidden -Wait -PassThru
-if ($installCompiler.ExitCode -ne 0) { throw 'Inno Setup compiler installation failed.' }
 
 $key = [Security.Cryptography.ECDsa]::Create([Security.Cryptography.ECCurve+NamedCurves]::nistP256)
 $license = Join-Path $inputs 'synthetic.license'
@@ -49,9 +64,9 @@ try {
 }
 finally { $key.Dispose() }
 
-& (Join-Path $PSScriptRoot 'build-installer.ps1') -ApiPayload $ApiPayload -PostgresBinaries (Join-Path $inputs 'pgsql') `
+& (Join-Path $PSScriptRoot 'build-installer.ps1') -ApiPayload $ApiPayload -PostgresBinaries $postgres `
     -VisualCppInstaller $visualCpp -WebView2Installer $webView -LicensePublicKey $publicKey `
-    -InnoCompiler (Join-Path $compilerDirectory 'ISCC.exe') -ReleaseVersion '0.1.0'
+    -InnoCompiler $compiler -ReleaseVersion '0.1.0'
 
 $setup = Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot '../../src/Planora.Desktop/obj/setup') -Filter 'Planora-Desktop-Setup-x64.exe' -Recurse -File |
     Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1

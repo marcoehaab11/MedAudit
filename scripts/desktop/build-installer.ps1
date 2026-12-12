@@ -42,7 +42,11 @@ $output = Join-Path $stage 'output'
 [IO.Directory]::CreateDirectory($stage) | Out-Null
 [IO.Directory]::CreateDirectory($output) | Out-Null
 Copy-Item -LiteralPath $api -Destination (Join-Path $stage 'api') -Recurse
-Copy-Item -LiteralPath $postgres -Destination (Join-Path $stage 'postgres') -Recurse
+$postgresOutput = Join-Path $stage 'postgres'
+[IO.Directory]::CreateDirectory($postgresOutput) | Out-Null
+foreach ($part in @('bin', 'lib', 'share', 'server_license.txt', 'commandlinetools_3rd_party_licenses.txt')) {
+    Copy-Item -LiteralPath (Join-Path $postgres $part) -Destination $postgresOutput -Recurse
+}
 Copy-Item -LiteralPath $publicKey -Destination (Join-Path $stage 'desktop-public.pem')
 Copy-MicrosoftInstaller $VisualCppInstaller (Join-Path $stage 'vc_redist.x64.exe')
 Copy-MicrosoftInstaller $WebView2Installer (Join-Path $stage 'MicrosoftEdgeWebView2RuntimeInstallerX64.exe')
